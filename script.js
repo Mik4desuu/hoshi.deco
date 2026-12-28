@@ -587,7 +587,7 @@ function productMarkup(product, type = 'catalog') {
         ${information}
         ${colorOptionsMarkup(product, selectedVariant)}
         <div class="product-card__actions">
-          <button class="product-card__button product-card__button--want" type="button" data-add-product="${product.id}"${selectedVariant ? ` data-variant-id="${selectedVariant.id}"` : ''}>Lo quiero +</button>
+          <button class="product-card__button product-card__button--want" type="button" data-product-detail="${product.id}">Lo quiero +</button>
         </div>
       </div>
     </article>
@@ -627,6 +627,9 @@ document.addEventListener('click', (event) => {
 
     if (variant) {
       selectedVariants.set(product.id, variant.id);
+      if (productDetail.open && productDetail.dataset.productId === product.id) {
+        showProductDetail(product.id, detailQuantity);
+      }
       document.querySelectorAll(`.product-card[data-product-id="${product.id}"]`).forEach((card) => {
         const image = card.querySelector('.product-card__photo');
         const addToSelectionButton = card.querySelector('[data-add-product]');
@@ -659,9 +662,14 @@ document.addEventListener('click', (event) => {
 
   if (addButton) {
     event.preventDefault();
-    updateSelection(addButton.dataset.addProduct, addButton.dataset.variantId || null, 1);
+    updateSelection(addButton.dataset.addProduct, addButton.dataset.variantId || null, Number(addButton.dataset.quantity || 1));
     showSelectionToast();
     mascot.celebrate();
+    if (productDetail.open) {
+      productDetail.close();
+      openSelection(selectionToggle);
+      selectionClose?.focus();
+    }
     return;
   }
 
@@ -685,22 +693,33 @@ document.addEventListener('click', (event) => {
 
 const productDetail = document.querySelector('#product-detail');
 const imageZoom = document.querySelector('#image-zoom');
+let detailQuantity = 1;
+let detailImageIndex = 0;
 
-function showProductDetail(id) {
+function showProductDetail(id, quantity = 1) {
   const product = getProduct(id);
   if (!product || !productDetail) return;
+  detailQuantity = quantity;
+  detailImageIndex = 0;
+  productDetail.dataset.productId = id;
   const related = productos.filter((item) => item.id !== id && item.categoria === product.categoria).slice(0, 3);
   const variant = selectedVariantFor(product);
+  const images = variant ? [variant.imagen, ...(variant.imagenes || [])] : [product.imagen, ...(product.imagenes || [])];
   document.querySelector('#product-detail-content').innerHTML = `
     <button class="detail-close" type="button" data-detail-close aria-label="Cerrar ficha">×</button>
     <div class="detail-layout">
-      <button class="detail-photo" type="button" data-zoom-image aria-label="Ampliar fotografía de ${product.nombre}"><img src="${variant?.imagen || product.imagen}" alt="${product.nombre}" /><span>⌕ Ampliar foto</span></button>
+      <div><button class="detail-photo" type="button" data-zoom-image aria-label="Ampliar fotografía de ${product.nombre}"><img src="${images[0]}" alt="${product.nombre}${variant ? `, ${variant.nombre}` : ''}" /><span>⌕ Ampliar foto</span></button>
+      ${images.length > 1 ? `<div class="detail-gallery" aria-label="Galería de fotografías"><button type="button" data-gallery-step="-1" aria-label="Foto anterior">‹</button>${images.map((image, index) => `<button type="button" data-gallery-index="${index}" aria-label="Ver foto ${index + 1}" aria-pressed="${index === 0}"><img src="${image}" alt="" /></button>`).join('')}<button type="button" data-gallery-step="1" aria-label="Foto siguiente">›</button></div>` : ''}</div>
       <div class="detail-copy"><p class="detail-kicker">HOSHI DECO · OBJETOS CON PERSONALIDAD</p>
         <h2 id="product-detail-title">${product.nombre}</h2><p class="detail-price">${product.precio}</p>
         <p>Un poquito de Hoshi para tu espacio. ${product.informacion.join(' ')}</p>
         ${colorOptionsMarkup(product, variant)}
+        ${variant ? `<p class="detail-color">Color: <strong>${variant.nombre}</strong></p>` : ''}
         ${hasVariantToCoordinate(product) && !variant ? '<p>Color o personaje a coordinar al hacer tu pedido.</p>' : ''}
-        <button class="product-card__button" type="button" data-add-product="${product.id}"${variant ? ` data-variant-id="${variant.id}"` : ''}>Sumar a mi selección +</button>
+        <div class="detail-quantity"><span>Cantidad</span><button type="button" data-detail-quantity="-1" aria-label="Quitar una unidad" ${quantity === 1 ? 'disabled' : ''}>−</button><output aria-live="polite">${quantity}</output><button type="button" data-detail-quantity="1" aria-label="Agregar una unidad">+</button></div>
+        <p>Total: <strong class="detail-total" aria-live="polite">${formatTotal(priceValue(product.precio) * quantity)}</strong></p>
+        <button class="product-card__button" type="button" data-add-product="${product.id}" data-quantity="${quantity}"${variant ? ` data-variant-id="${variant.id}"` : ''}>Agregar al carrito +</button>
+        ${product.informacion.length ? `<div class="detail-delivery"><strong>Características</strong><p>${product.informacion.join(' ')}</p></div>` : ''}
         <div class="detail-delivery"><strong>¿Cómo lo recibís?</strong><p>Retiro en Tres Cruces o envío por cadetería. Coordinamos los detalles por WhatsApp.</p></div>
       </div>
     </div>
@@ -709,6 +728,22 @@ function showProductDetail(id) {
 }
 
 document.addEventListener('click', (event) => {
+  const quantityButton = event.target.closest('[data-detail-quantity]');
+  if (quantityButton) {
+    detailQuantity = Math.max(1, detailQuantity + Number(quantityButton.dataset.detailQuantity));
+    const product = getProduct(productDetail.dataset.productId);
+    productDetail.querySelector('.detail-quantity output').textContent = detailQuantity;
+    productDetail.querySelector('[data-detail-quantity="-1"]').disabled = detailQuantity === 1;
+    productDetail.querySelector('.detail-total').textContent = formatTotal(priceValue(product.precio) * detailQuantity);
+    productDetail.querySelector('[data-add-product]').dataset.quantity = detailQuantity;
+  }
+  const galleryButton = event.target.closest('[data-gallery-index], [data-gallery-step]');
+  if (galleryButton) {
+    const buttons = [...productDetail.querySelectorAll('[data-gallery-index]')];
+    detailImageIndex = galleryButton.dataset.galleryIndex !== undefined ? Number(galleryButton.dataset.galleryIndex) : (detailImageIndex + Number(galleryButton.dataset.galleryStep) + buttons.length) % buttons.length;
+    productDetail.querySelector('.detail-photo img').src = buttons[detailImageIndex].querySelector('img').src;
+    buttons.forEach((button, index) => button.setAttribute('aria-pressed', String(index === detailImageIndex)));
+  }
   if (event.target.closest('[data-detail-close]')) productDetail.close();
   if (event.target.closest('[data-zoom-close]')) imageZoom.close();
   const zoom = event.target.closest('[data-zoom-image] img');
