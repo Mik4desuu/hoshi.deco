@@ -3,6 +3,9 @@
   "main": "worker.mjs",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
-  "d1_databases": [{ "binding": "DB", "database_name": "hoshi-admin-test", "database_id": "REPLACE_WITH_PRIVATE_D1_ID" }],
-  "vars": { "ADMIN_ORIGIN": "https://REPLACE_WITH_ACCESS_PROTECTED_HOST" }
+  "d1_databases": [
+    { "binding": "DB", "database_name": "hoshi-admin-test", "database_id": "a9b1e3fc-0fb8-4daa-bfd4-f08b43dce01a" },
+    { "binding": "ORDERS_DB", "database_name": "hoshi-checkout-test", "database_id": "202ad7d7-88e7-4351-a6ae-ed951939303a" }
+  ],
+  "vars": { "ADMIN_ORIGIN": "https://hoshi-admin-test.mikamaldonadosc.workers.dev", "ACCESS_TEAM_URL": "https://REPLACE_WITH_TEAM.cloudflareaccess.com", "ACCESS_AUD": "REPLACE_WITH_ACCESS_AUDIENCE" }
 }
