@@ -76,13 +76,13 @@ async function handleRequest(request, env) {
         const id = crypto.randomUUID();
         await env.DB.prepare('INSERT INTO orders (id, amount_cents, items_json, delivery) VALUES (?, ?, ?, ?)').bind(id, total, JSON.stringify(items), body.delivery).run();
         const returnUrl = `${env.STORE_ORIGIN}/?pedido=${id}`;
-        const response = await mpFetch(env, '/v1/orders', { method: 'POST', headers: { 'X-Idempotency-Key': id }, body: JSON.stringify({ type: 'online', processing_mode: 'manual', capture_mode: 'automatic_async', total_amount: money(total), external_reference: id, payer: { email: body.email }, items, config: { online: { success_url: returnUrl, failure_url: returnUrl, pending_url: returnUrl, auto_return: 'all' } } }) });
+        const response = await mpFetch(env, '/v1/orders', { method: 'POST', headers: { 'X-Idempotency-Key': id }, body: JSON.stringify({ type: 'online', processing_mode: 'manual', capture_mode: 'automatic_async', total_amount: money(total), external_reference: id, payer: { email: body.email }, items, config: { online: { success_url: returnUrl, failure_url: returnUrl, pending_url: returnUrl, auto_return: 'all' }, payment_method: { max_installments: 12 } } }) });
         if (!response.ok) return json({ error: 'No se pudo crear el checkout de prueba.' }, 502);
         const order = await response.json();
         // Reject any response that is not explicitly a test order for Uruguay.
         if (!String(order.id).startsWith('ORDTST') || order.currency !== 'UYU' || order.country_code !== 'URY' || new URL(order.checkout_url).hostname !== 'www.mercadopago.com.uy') return json({ error: 'La orden no corresponde al entorno de prueba uruguayo.' }, 502);
         await env.DB.prepare('UPDATE orders SET mp_id = ?, mp_status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').bind(order.id, order.status, id).run();
-        return json({ checkout_url: order.checkout_url });
+        return json({ checkout_url: order.checkout_url, max_installments: order.config?.payment_method?.max_installments ?? null });
       }
       if (request.method === 'GET' && url.pathname === '/api/order-status') {
         const id = url.searchParams.get('id');

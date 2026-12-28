@@ -31,6 +31,23 @@ test('shipping with an unknown price cannot reach Mercado Pago', async () => {
   assert.equal((await worker.fetch(request, env)).status, 400);
 });
 
+test('test order requests up to 12 installments without seller financing', async () => {
+  const originalFetch = globalThis.fetch;
+  const env = { CHECKOUT_ENABLED: 'true', MP_TEST_ACCESS_TOKEN: 'dummy', STORE_ORIGIN: 'https://test.invalid', DB: { prepare: () => ({ bind: () => ({ run: async () => ({}) }) }) } };
+  let payload;
+  try {
+    globalThis.fetch = async (_url, options) => {
+      payload = JSON.parse(options.body);
+      return Response.json({ id: 'ORDTST123', currency: 'UYU', country_code: 'URY', status: 'created', checkout_url: 'https://www.mercadopago.com.uy/checkout/test', config: { payment_method: { max_installments: 12 } } });
+    };
+    const request = new Request('https://test.invalid/api/checkout', { method: 'POST', headers: { Origin: env.STORE_ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'test@example.com', delivery: 'retiro', items: [{ id: 'espejo-nube', quantity: 1 }] }) });
+    const response = await worker.fetch(request, env);
+    assert.equal(response.status, 200);
+    assert.deepEqual(payload.config.payment_method, { max_installments: 12 });
+    assert.equal((await response.json()).max_installments, 12);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test('signed webhook verifies the remote order before recording receipt', async () => {
   const originalFetch = globalThis.fetch;
   const id = '12345678-1234-4123-8123-123456789abc';
