@@ -10,3 +10,11 @@ El checkout está deshabilitado por defecto (`CHECKOUT_ENABLED=false`). Esta int
 6. Solo cuando se haya confirmado el entorno de prueba y revisado el aislamiento, cambiar `CHECKOUT_ENABLED` en el Worker de prueba. Verificar compras aprobadas, pendientes y rechazadas con la cuenta compradora y las tarjetas de prueba de Mercado Pago, además de notificaciones duplicadas, importes alterados y bloqueo de cadetería y portafotos. Las cuotas se eligen en el checkout oficial. La URL de retorno muestra el resultado consultado al servidor y no confía en los parámetros de Mercado Pago.
 
 El importe de cadetería se coordina por WhatsApp y no se cobra automáticamente. Portafoto Mitsy queda excluido del pago automático porque la regla comercial de su promoción aún no está confirmada. Los precios de prueba están duplicados en `worker.mjs`; deben centralizarse en una fuente confiable y sincronizada antes de habilitar pagos.
+
+## Recursos de prueba creados
+
+- Worker: `hoshi-checkout-test`, con `CHECKOUT_ENABLED=false`.
+- Base D1 independiente: `hoshi-checkout-test`, vinculada como `DB`.
+- URL prevista para notificaciones: `https://hoshi-checkout-test.mikamaldonadosc.workers.dev/api/webhook`.
+
+Cloudflare confirmó el despliegue, pero el acceso HTTPS desde este equipo falló durante la comprobación inicial. Verificar conectividad y certificado antes de configurar o probar webhooks. El Worker aún no tiene los secretos ni un sitio HTTPS de prueba asociado; `STORE_ORIGIN` conserva su valor local. No habilitar el checkout hasta resolver estos puntos y validar las credenciales de prueba.
