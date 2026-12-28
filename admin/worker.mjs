@@ -1,4 +1,5 @@
 // Static Assets do not forward ctx.access; validate Access's signed JWT instead.
+import { githubAuth } from './github-auth.mjs';
 const send = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 const decode = (value) => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), (character) => character.charCodeAt(0));
 async function verifyAccess(request, env) {
@@ -46,9 +47,17 @@ async function readImage(request) {
 
 export default {
   async fetch(request, env) {
-    if (!env.ADMIN_ORIGIN || !await verifyAccess(request, env)) return send({ error: 'Acceso denegado.' }, 403);
     const url = new URL(request.url);
     if (url.origin !== env.ADMIN_ORIGIN) return send({ error: 'Origen no autorizado.' }, 403);
+    if (env.AUTH_PROVIDER === 'github') {
+      let auth;
+      try { auth = await githubAuth(request, env); } catch { return send({ error: 'No se pudo verificar el acceso.' }, 503); }
+      if (auth.response) return auth.response;
+      if (!auth.authenticated) {
+        if (request.method === 'GET' && url.pathname === '/') return new Response('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hoshi · Acceso</title><body><main><h1>Hoshi Deco</h1><p>Administración privada</p><a href="/auth/login">Ingresar con GitHub</a></main></body></html>', { status: 401, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; base-uri 'none'; frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff' } });
+        return send({ error: 'Iniciá sesión para continuar.' }, 401);
+      }
+    } else if (!await verifyAccess(request, env)) return send({ error: 'Acceso denegado.' }, 403);
     if (!['GET', 'HEAD'].includes(request.method) && request.headers.get('Origin') !== env.ADMIN_ORIGIN) return send({ error: 'Origen no autorizado.' }, 403);
     if (url.pathname === '/api/products' && request.method === 'GET') {
       const result = await env.DB.prepare('SELECT id,name,price_cents,discount_cents,category,description,dimensions,materials,care,state,stock,made_to_order,created_at,updated_at FROM products ORDER BY updated_at DESC').all();

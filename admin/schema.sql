@@ -39,3 +39,12 @@ CREATE TABLE IF NOT EXISTS order_progress (
   delivery_status TEXT NOT NULL DEFAULT 'pending' CHECK(delivery_status IN ('pending','ready','delivered')),
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS oauth_states (
+  state_hash TEXT PRIMARY KEY,
+  verifier TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  session_hash TEXT PRIMARY KEY,
+  expires_at INTEGER NOT NULL
+);
