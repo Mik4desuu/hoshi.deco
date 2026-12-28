@@ -1,0 +1,7 @@
+{
+  "name": "hoshi-checkout-test",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-01-01",
+  "d1_databases": [{ "binding": "DB", "database_name": "hoshi-checkout-test", "database_id": "REPLACE_WITH_D1_ID" }],
+  "vars": { "CHECKOUT_ENABLED": "false", "STORE_ORIGIN": "http://localhost:4173" }
+}

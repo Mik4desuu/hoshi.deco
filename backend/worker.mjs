@@ -1,0 +1,72 @@
+// Test-only: do not deploy with production credentials or expose until reviewed.
+const catalog = {
+  'cartucho-game-boy': ['Cartucho Game Boy', 85000],
+  'espejo-nube': ['Espejo Nube', 59000],
+  'espejo-paint': ['Espejo Paint', 249000],
+  'florero-lego': ['Florero Lego', 75000],
+  'portarrollos': ['Portarrollos', 45000],
+};
+const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+const money = (cents) => (cents / 100).toFixed(2);
+
+async function validSignature(request, secret, id) {
+  const parts = Object.fromEntries((request.headers.get('x-signature') || '').split(',').map((x) => x.trim().split('=')));
+  const requestId = request.headers.get('x-request-id');
+  if (!secret || !id || !requestId || !/^\d+$/.test(parts.ts || '') || !/^[a-f0-9]{64}$/i.test(parts.v1 || '')) return false;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  const signature = new Uint8Array(parts.v1.match(/../g).map((pair) => parseInt(pair, 16)));
+  return crypto.subtle.verify('HMAC', key, signature, new TextEncoder().encode(`id:${id.toLowerCase()};request-id:${requestId};ts:${parts.ts};`));
+}
+
+async function mpFetch(env, path, options = {}) {
+  return fetch(`https://api.mercadopago.com${path}`, { ...options, headers: { Authorization: `Bearer ${env.MP_TEST_ACCESS_TOKEN}`, 'Content-Type': 'application/json', ...options.headers } });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    try {
+      if (request.method === 'POST' && url.pathname === '/api/checkout') {
+        if (env.CHECKOUT_ENABLED !== 'true' || !env.MP_TEST_ACCESS_TOKEN) return json({ error: 'Checkout de prueba deshabilitado.' }, 503);
+        if (request.headers.get('Origin') !== env.STORE_ORIGIN) return json({ error: 'Origen inválido.' }, 403);
+        const body = await request.json();
+        if (body.delivery !== 'retiro') return json({ error: 'La cadetería debe cotizarse antes de pagar.' }, 400);
+        if (!Array.isArray(body.items) || !body.items.length || body.items.length > 30 || typeof body.email !== 'string' || body.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) return json({ error: 'Datos inválidos.' }, 400);
+        const seen = new Set(); let total = 0;
+        const items = [];
+        for (const item of body.items) {
+          const product = catalog[item.id];
+          // El precio promocional de portafotos y las variantes aún no están confirmados.
+          if (!product || item.variantId || seen.has(item.id) || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 100) return json({ error: 'Producto, variante o cantidad no disponibles para pago automático.' }, 400);
+          seen.add(item.id); total += product[1] * item.quantity;
+          items.push({ title: product[0], quantity: item.quantity, unit_price: money(product[1]) });
+        }
+        const id = crypto.randomUUID();
+        await env.DB.prepare('INSERT INTO orders (id, amount_cents, items_json, delivery) VALUES (?, ?, ?, ?)').bind(id, total, JSON.stringify(items), body.delivery).run();
+        const response = await mpFetch(env, '/v1/orders', { method: 'POST', headers: { 'X-Idempotency-Key': id }, body: JSON.stringify({ type: 'online', processing_mode: 'manual', total_amount: money(total), external_reference: id, payer: { email: body.email }, items }) });
+        if (!response.ok) return json({ error: 'No se pudo crear el checkout de prueba.' }, 502);
+        const order = await response.json();
+        // Reject any response that is not explicitly a test order for Uruguay.
+        if (!String(order.id).startsWith('ORDTST') || order.currency !== 'UYU' || order.country_code !== 'URY' || new URL(order.checkout_url).hostname !== 'www.mercadopago.com.uy') return json({ error: 'La orden no corresponde al entorno de prueba uruguayo.' }, 502);
+        await env.DB.prepare('UPDATE orders SET mp_id = ?, mp_status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').bind(order.id, order.status, id).run();
+        return json({ checkout_url: order.checkout_url });
+      }
+      if (request.method === 'POST' && url.pathname === '/api/webhook') {
+        const id = url.searchParams.get('data.id');
+        if (!await validSignature(request, env.MP_WEBHOOK_SECRET, id)) return json({ error: 'Firma inválida.' }, 401);
+        if (!/^ORDTST[A-Z0-9]+$/i.test(id)) return json({ error: 'Orden fuera de prueba.' }, 400);
+        const local = await env.DB.prepare('SELECT id, amount_cents FROM orders WHERE mp_id = ?').bind(id).first();
+        if (!local) return json({ error: 'Orden desconocida.' }, 404);
+        const response = await mpFetch(env, `/v1/orders/${encodeURIComponent(id)}`);
+        if (!response.ok) return json({ error: 'No se pudo verificar la orden.' }, 503);
+        const order = await response.json();
+        if (order.id !== id || order.external_reference !== local.id || order.currency !== 'UYU' || Number(order.total_amount) * 100 !== local.amount_cents) return json({ error: 'La orden no coincide.' }, 400);
+        const approved = order.status === 'processed' && order.status_detail === 'accredited' && Number(order.total_paid_amount) * 100 === local.amount_cents;
+        const status = approved ? 'approved' : ['failed', 'canceled', 'expired'].includes(order.status) ? 'rejected' : 'pending';
+        await env.DB.prepare('UPDATE orders SET status = ?, mp_status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').bind(status, order.status, local.id).run();
+        return json({ ok: true });
+      }
+      return json({ error: 'No encontrado.' }, 404);
+    } catch { return json({ error: 'No se pudo procesar la solicitud.' }, 500); }
+  },
+};

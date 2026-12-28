@@ -800,6 +800,29 @@ selectionBackdrop?.addEventListener('click', (event) => {
   }
 });
 selectionWhatsApp?.addEventListener('click', sendSelectionToWhatsApp);
+document.querySelector('#checkout-test-form')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const message = document.querySelector('#checkout-message');
+  const button = form.querySelector('button');
+  if (document.querySelector('[name="delivery"]:checked')?.value !== 'retiro') {
+    message.textContent = 'La cadetería necesita una cotización antes de pagar. Podés coordinarla por WhatsApp.';
+    return;
+  }
+  button.disabled = true;
+  message.textContent = 'Preparando el checkout de prueba…';
+  try {
+    const response = await fetch('/api/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: selection, delivery: 'retiro', email: new FormData(form).get('email') }) });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'No se pudo iniciar el pago.');
+    const checkout = new URL(result.checkout_url);
+    if (checkout.protocol !== 'https:' || checkout.hostname !== 'www.mercadopago.com.uy') throw new Error('Dirección de checkout inválida.');
+    window.location.assign(checkout.href);
+  } catch (error) {
+    message.textContent = error.message || 'El checkout de prueba no está disponible.';
+    button.disabled = false;
+  }
+});
 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && isSelectionOpen) {

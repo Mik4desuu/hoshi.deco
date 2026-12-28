@@ -1,0 +1,11 @@
+CREATE TABLE IF NOT EXISTS orders (
+  id TEXT PRIMARY KEY,
+  mp_id TEXT UNIQUE,
+  amount_cents INTEGER NOT NULL,
+  items_json TEXT NOT NULL,
+  delivery TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  mp_status TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
