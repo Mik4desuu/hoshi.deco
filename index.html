@@ -9,83 +9,6 @@
     />
     <title>Hoshi.deco | Decoración con personalidad</title>
     <link rel="stylesheet" href="styles.css" />
-    <style>
-      /* Ajustes exclusivos del hero simplificado. */
-      .hero {
-        z-index: 1;
-        overflow: hidden;
-        padding: clamp(2.6rem, 9vw, 4.8rem) 0 clamp(2.35rem, 8vw, 4.2rem);
-      }
-
-      .hero .container {
-        display: flex;
-        min-height: 0;
-        justify-content: center;
-        gap: 0;
-        text-align: center;
-      }
-
-      .hero__content {
-        width: min(100%, 45rem);
-      }
-
-      .hero h1 {
-        max-width: 11ch;
-        margin-right: auto;
-        margin-left: auto;
-        font-size: clamp(2.8rem, 13vw, 6.5rem);
-      }
-
-      .hero__intro {
-        margin: 0 auto;
-      }
-
-      .hero__decorations {
-        position: absolute;
-        z-index: 1;
-        inset: 0;
-        pointer-events: none;
-      }
-
-      .hero__decorations .hero__sticker {
-        display: grid;
-        width: clamp(2.7rem, 12vw, 4.25rem);
-        aspect-ratio: 1;
-        place-items: center;
-      }
-
-      .hero__decorations .hero__sticker--star {
-        z-index: 3;
-        top: -1.8rem;
-        right: 0.5rem;
-        background: var(--yellow);
-        color: var(--red);
-        font-size: clamp(1.35rem, 6vw, 2.1rem);
-        transform: rotate(12deg);
-      }
-
-      .hero__decorations .hero__sticker--smile {
-        z-index: 1;
-        top: -1.35rem;
-        bottom: auto;
-        left: -0.45rem;
-        background: var(--cream);
-        color: var(--red);
-        font-size: clamp(1.35rem, 6vw, 2.1rem);
-        transform: rotate(-12deg);
-      }
-
-      .product-worlds {
-        padding-top: clamp(2.55rem, 7vw, 4rem);
-      }
-
-      @media (min-width: 620px) {
-        .hero h1 {
-          max-width: 13ch;
-          font-size: clamp(4rem, 7vw, 6.5rem);
-        }
-      }
-    </style>
     <script src="script.js" defer></script>
   </head>
   <body>
@@ -155,6 +78,8 @@
     </header>
 
     <div class="selection-backdrop" hidden></div>
+    <dialog class="product-detail" id="product-detail" aria-labelledby="product-detail-title"><div id="product-detail-content"></div></dialog>
+    <dialog class="image-zoom" id="image-zoom" aria-label="Fotografía ampliada"><button type="button" data-zoom-close aria-label="Cerrar imagen ampliada">×</button><img src="assets/images/logo-hoshi.png" alt="" /></dialog>
     <p class="selection-toast" role="status" aria-live="polite" hidden>✓ Agregado a tu selección</p>
     <aside class="selection-panel" id="selection-panel" aria-label="Tu selección" hidden>
       <div class="selection-panel__header">
@@ -192,11 +117,18 @@
       <section class="hero" id="inicio" aria-labelledby="hero-title">
         <div class="container">
           <div class="hero__content">
+            <p class="hero__eyebrow">OBJETOS CON ACTITUD · HECHOS EN URUGUAY</p>
             <h1 id="hero-title">Ser aburrido no combina con tu casa</h1>
             <p class="hero__intro">
               Objetos con color, humor y personalidad para hacer tu espacio un poco
               más vos.
             </p>
+            <a class="hero__button" href="#catalogo">Explorar la colección <span aria-hidden="true">→</span></a>
+          </div>
+          <div class="hero__visual" aria-label="Florero Lego de Hoshi.deco">
+            <img class="hero__photo" src="assets/images/florero lego.jpg" alt="Florero Lego de Hoshi.deco" />
+            <span class="hero__scribble" aria-hidden="true"></span>
+            <p class="hero__visual-note">HECHO PARA<br />MIRAR DOS VECES</p>
           </div>
           <div class="hero__decorations" aria-hidden="true">
             <span class="hero__sticker hero__sticker--star">✦</span>
@@ -267,6 +199,11 @@
             <button class="catalog-filter" type="button" data-category="deco" aria-pressed="false">Deco</button>
             <button class="catalog-filter" type="button" data-category="lectores" aria-pressed="false">Lectores</button>
           </div>
+          <label class="catalog-search">
+            <span class="sr-only">Buscar productos</span>
+            <span aria-hidden="true">⌕</span>
+            <input id="catalog-search-input" type="search" placeholder="Buscar ese objeto que tenías en mente..." autocomplete="off" />
+          </label>
           <div class="product-list product-list--catalog" id="catalog-products-grid"></div>
           <div class="catalog-empty" id="catalog-empty" hidden>
             <span aria-hidden="true">✦</span>
