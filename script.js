@@ -15,7 +15,7 @@ const selectionTotal = document.querySelector('.selection-total');
 const selectionWhatsApp = document.querySelector('.selection-whatsapp');
 const selectionToast = document.querySelector('.selection-toast');
 // Reemplazá este valor por el número real de Hoshi.deco, incluyendo el código de país y sin + ni espacios.
-const WHATSAPP_NUMBER = '59800000000';
+const WHATSAPP_NUMBER = '';
 const SELECTION_STORAGE_KEY = 'hoshi-selection';
 const MASCOT_DISABLED_STORAGE_KEY = 'hoshi-mascot-disabled';
 const MASCOT_GREETING_SESSION_KEY = 'hoshi-mascot-greeting-seen';
@@ -33,6 +33,7 @@ const productos = [
     categoria: 'deco',
     subcategoria: 'Objetos',
     imagen: 'assets/images/cartucho game boy .jpg',
+    descripcion: 'Un guiño a los días de cartuchos y aventuras para sumar nostalgia a tu rincón.',
     informacion: ['Disponible en distintos personajes.'],
     destacado: true,
   },
@@ -43,6 +44,7 @@ const productos = [
     categoria: 'deco',
     subcategoria: 'Espejos',
     imagen: 'assets/images/espejo nube.jpg',
+    descripcion: 'Una nube para mirarte y darle un toque soñador a tu espacio.',
     informacion: ['20 cm de diámetro.'],
     destacado: true,
   },
@@ -53,6 +55,7 @@ const productos = [
     categoria: 'deco',
     subcategoria: 'Espejos',
     imagen: 'assets/images/espejo paint.jpg',
+    descripcion: 'Un espejo que trae un poco de nostalgia digital a tu pared.',
     informacion: ['80 × 60 cm.'],
     destacado: true,
   },
@@ -63,6 +66,7 @@ const productos = [
     categoria: 'deco',
     subcategoria: 'Floreros',
     imagen: 'assets/images/florero lego.jpg',
+    descripcion: 'Un florero con espíritu de juego para armar una escena bien tuya.',
     informacion: ['16 × 6,5 cm.', 'Colores personalizados.'],
     // Agregá variantes solo cuando exista una foto real para cada color.
     variantes: [],
@@ -75,6 +79,7 @@ const productos = [
     categoria: 'deco',
     subcategoria: 'Regalos',
     imagen: 'assets/images/portafoto misty.jpg',
+    descripcion: 'Tus recuerdos favoritos merecen un rincón con personalidad.',
     informacion: ['3 por $150.'],
     destacado: false,
   },
@@ -85,6 +90,7 @@ const productos = [
     categoria: 'deco',
     subcategoria: 'Baño',
     imagen: 'assets/images/portarrollo .jpg',
+    descripcion: 'Un detalle para darle personalidad a un objeto de todos los días.',
     informacion: [],
     destacado: false,
   },
@@ -527,7 +533,9 @@ function sendSelectionToWhatsApp() {
       : hasVariantToCoordinate(product) ? '\n  Variante/color: a coordinar' : '';
     return `• ${item.quantity} × ${product.nombre} — ${product.precio}${variantNote}`;
   });
-  const message = `Hola! 💌 Quiero hacer este pedido en Hoshi:\n\n${orderLines.join('\n')}\n\nTotal: ${formatTotal(selectionTotalValue())}\n\n¿Coordinamos? ✨`;
+  if (!WHATSAPP_NUMBER) return;
+  const delivery = document.querySelector('[name="delivery"]:checked')?.value === 'cadeteria' ? 'Envío por cadetería (costo a coordinar)' : 'Retiro en Tres Cruces (sin costo)';
+  const message = `Hola! 💌 Quiero hacer este pedido en Hoshi:\n\n${orderLines.join('\n')}\n\nTotal de productos: ${formatTotal(selectionTotalValue())}\nEntrega: ${delivery}\n\n¿Coordinamos? ✨`;
 
   window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
 }
@@ -628,7 +636,7 @@ document.addEventListener('click', (event) => {
     if (variant) {
       selectedVariants.set(product.id, variant.id);
       if (productDetail.open && productDetail.dataset.productId === product.id) {
-        showProductDetail(product.id, detailQuantity);
+        showProductDetail(product.id, detailQuantity, false);
       }
       document.querySelectorAll(`.product-card[data-product-id="${product.id}"]`).forEach((card) => {
         const image = card.querySelector('.product-card__photo');
@@ -696,12 +704,17 @@ const imageZoom = document.querySelector('#image-zoom');
 let detailQuantity = 1;
 let detailImageIndex = 0;
 
-function showProductDetail(id, quantity = 1) {
+function showProductDetail(id, quantity = 1, updateUrl = true) {
   const product = getProduct(id);
   if (!product || !productDetail) return;
   detailQuantity = quantity;
   detailImageIndex = 0;
   productDetail.dataset.productId = id;
+  if (updateUrl) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('producto', id);
+    window.history.pushState({ product: id }, '', url);
+  }
   const related = productos.filter((item) => item.id !== id && item.categoria === product.categoria).slice(0, 3);
   const variant = selectedVariantFor(product);
   const images = variant ? [variant.imagen, ...(variant.imagenes || [])] : [product.imagen, ...(product.imagenes || [])];
@@ -712,7 +725,7 @@ function showProductDetail(id, quantity = 1) {
       ${images.length > 1 ? `<div class="detail-gallery" aria-label="Galería de fotografías"><button type="button" data-gallery-step="-1" aria-label="Foto anterior">‹</button>${images.map((image, index) => `<button type="button" data-gallery-index="${index}" aria-label="Ver foto ${index + 1}" aria-pressed="${index === 0}"><img src="${image}" alt="" /></button>`).join('')}<button type="button" data-gallery-step="1" aria-label="Foto siguiente">›</button></div>` : ''}</div>
       <div class="detail-copy"><p class="detail-kicker">HOSHI DECO · OBJETOS CON PERSONALIDAD</p>
         <h2 id="product-detail-title">${product.nombre}</h2><p class="detail-price">${product.precio}</p>
-        <p>Un poquito de Hoshi para tu espacio. ${product.informacion.join(' ')}</p>
+        <p>${product.descripcion}</p>
         ${colorOptionsMarkup(product, variant)}
         ${variant ? `<p class="detail-color">Color: <strong>${variant.nombre}</strong></p>` : ''}
         ${hasVariantToCoordinate(product) && !variant ? '<p>Color o personaje a coordinar al hacer tu pedido.</p>' : ''}
@@ -726,6 +739,21 @@ function showProductDetail(id, quantity = 1) {
     <div class="detail-related"><h3>También te puede gustar ✦</h3><div class="detail-related__grid">${related.map((item) => `<button type="button" data-product-detail="${item.id}"><img src="${item.imagen}" alt="" /><strong>${item.nombre}</strong><span>${item.precio}</span></button>`).join('')}</div></div>`;
   if (!productDetail.open) productDetail.showModal();
 }
+
+productDetail.addEventListener('close', () => {
+  const url = new URL(window.location.href);
+  if (url.searchParams.has('producto')) {
+    url.searchParams.delete('producto');
+    window.history.replaceState(null, '', url);
+  }
+});
+window.addEventListener('popstate', () => {
+  const id = new URL(window.location.href).searchParams.get('producto');
+  if (getProduct(id)) showProductDetail(id, 1, false);
+  else if (productDetail.open) productDetail.close();
+});
+const initialProductId = new URL(window.location.href).searchParams.get('producto');
+if (getProduct(initialProductId)) showProductDetail(initialProductId, 1, false);
 
 document.addEventListener('click', (event) => {
   const quantityButton = event.target.closest('[data-detail-quantity]');
@@ -783,6 +811,14 @@ document.addEventListener('keydown', (event) => {
 const catalogFilters = document.querySelector('.catalog-filters');
 const catalogEmpty = document.querySelector('#catalog-empty');
 const catalogSearchInput = document.querySelector('#catalog-search-input');
+const priceMin = document.querySelector('#price-min');
+const priceMax = document.querySelector('#price-max');
+const colorFilter = document.querySelector('#color-filter');
+const catalogSort = document.querySelector('#catalog-sort');
+const availableColors = [...new Map(productos.flatMap(getAvailableVariants).map((variant) => [variant.nombre, variant.nombre])).values()];
+availableColors.forEach((color) => colorFilter.add(new Option(color, color)));
+colorFilter.disabled = availableColors.length === 0;
+catalogSort.querySelector('[value="newest"]').disabled = !productos.some((product) => product.fechaAlta);
 let activeCatalogCategory = 'todos';
 
 function setCatalogCategory(category) {
@@ -792,12 +828,21 @@ function setCatalogCategory(category) {
     ? productos
     : productos.filter((product) => product.categoria === category);
   const searchTerm = catalogSearchInput?.value.trim().toLocaleLowerCase() || '';
-  const filteredProducts = searchTerm
+  let filteredProducts = searchTerm
     ? productsInCategory.filter((product) => [product.nombre, product.subcategoria, ...product.informacion]
       .join(' ')
       .toLocaleLowerCase()
       .includes(searchTerm))
     : productsInCategory;
+  filteredProducts = filteredProducts.filter((product) => {
+    const price = priceValue(product.precio);
+    return (!priceMin.value || price >= Number(priceMin.value))
+      && (!priceMax.value || price <= Number(priceMax.value))
+      && (!colorFilter.value || getAvailableVariants(product).some((variant) => variant.nombre === colorFilter.value));
+  });
+  if (catalogSort.value === 'price-asc') filteredProducts.sort((a, b) => priceValue(a.precio) - priceValue(b.precio));
+  if (catalogSort.value === 'price-desc') filteredProducts.sort((a, b) => priceValue(b.precio) - priceValue(a.precio));
+  if (catalogSort.value === 'newest') filteredProducts.sort((a, b) => (b.fechaAlta || '').localeCompare(a.fechaAlta || ''));
 
   catalogFilters?.querySelectorAll('.catalog-filter').forEach((button) => {
     const isActive = button.dataset.category === category;
@@ -809,6 +854,8 @@ function setCatalogCategory(category) {
 
   if (catalogEmpty) {
     catalogEmpty.hidden = filteredProducts.length > 0;
+    catalogEmpty.querySelector('h3').textContent = 'No encontramos productos';
+    catalogEmpty.querySelector('p').textContent = 'Probá con otra búsqueda o quitá algunos filtros.';
   }
 
   mascot.onCategory(category);
@@ -829,6 +876,7 @@ if (catalogFilters) {
 catalogSearchInput?.addEventListener('input', () => {
   setCatalogCategory(activeCatalogCategory);
 });
+[priceMin, priceMax, colorFilter, catalogSort].forEach((control) => control.addEventListener('input', () => setCatalogCategory(activeCatalogCategory)));
 
 document.querySelectorAll('[data-catalog-category]').forEach((categoryLink) => {
   categoryLink.addEventListener('click', () => {
@@ -837,6 +885,11 @@ document.querySelectorAll('[data-catalog-category]').forEach((categoryLink) => {
 });
 
 document.querySelector('[data-catalog-reset]')?.addEventListener('click', () => {
+  catalogSearchInput.value = '';
+  priceMin.value = '';
+  priceMax.value = '';
+  colorFilter.value = '';
+  catalogSort.value = 'default';
   setCatalogCategory('todos');
   document.querySelector('#catalogo')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });

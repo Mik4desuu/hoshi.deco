@@ -91,9 +91,11 @@
         <ul class="selection-items"></ul>
       </div>
       <div class="selection-panel__summary" hidden>
+        <fieldset class="delivery-options"><legend>Entrega</legend><label><input type="radio" name="delivery" value="retiro" checked /> Retiro en Tres Cruces · sin costo</label><label><input type="radio" name="delivery" value="cadeteria" /> Cadetería · costo a coordinar</label></fieldset>
         <p><span>Subtotal</span><strong class="selection-subtotal">$0</strong></p>
-        <p class="selection-panel__total"><span>Total del pedido</span><strong class="selection-total">$0</strong></p>
-        <button class="selection-whatsapp" type="button">Pedir por WhatsApp</button>
+        <p class="selection-panel__total"><span>Total de productos</span><strong class="selection-total">$0</strong></p>
+        <p class="delivery-note">El costo de cadetería se coordina por separado.</p>
+        <button class="selection-whatsapp" type="button" disabled>Pedir por WhatsApp · próximamente</button>
       </div>
     </aside>
 
@@ -204,6 +206,7 @@
             <span aria-hidden="true">⌕</span>
             <input id="catalog-search-input" type="search" placeholder="Buscar ese objeto que tenías en mente..." autocomplete="off" />
           </label>
+          <div class="catalog-tools"><label>Precio mínimo <input id="price-min" type="number" min="0" placeholder="Sin mínimo" /></label><label>Precio máximo <input id="price-max" type="number" min="0" placeholder="Sin máximo" /></label><label>Color <select id="color-filter"><option value="">Todos los colores</option></select></label><label>Ordenar <select id="catalog-sort"><option value="default">Recomendados</option><option value="price-asc">Menor precio</option><option value="price-desc">Mayor precio</option><option value="newest">Novedades</option></select></label></div>
           <div class="product-list product-list--catalog" id="catalog-products-grid"></div>
           <div class="catalog-empty" id="catalog-empty" hidden>
             <span aria-hidden="true">✦</span>
