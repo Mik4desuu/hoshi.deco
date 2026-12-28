@@ -7,6 +7,18 @@ test('health reports the disabled test checkout', async () => {
   assert.deepEqual(await response.json(), { ok: true, environment: 'test', checkout_enabled: false });
 });
 
+test('local previews can preflight the test API, unknown origins cannot', async () => {
+  const env = { STORE_ORIGIN: 'https://test.invalid' };
+  for (const origin of ['null', 'http://localhost:4173', 'https://test.invalid']) {
+    const response = await worker.fetch(new Request('https://test.invalid/api/checkout', { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type' } }), env);
+    assert.equal(response.status, 204);
+    assert.equal(response.headers.get('access-control-allow-origin'), origin);
+  }
+  const denied = await worker.fetch(new Request('https://test.invalid/api/checkout', { method: 'OPTIONS', headers: { Origin: 'https://example.org' } }), env);
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get('access-control-allow-origin'), null);
+});
+
 test('checkout remains disabled and unsigned webhooks are rejected', async () => {
   const env = { CHECKOUT_ENABLED: 'false' };
   assert.equal((await worker.fetch(new Request('https://test.invalid/api/checkout', { method: 'POST' }), env)).status, 503);

@@ -18,3 +18,5 @@ El importe de cadetería se coordina por WhatsApp y no se cobra automáticamente
 - URL prevista para notificaciones: `https://hoshi-checkout-test.mikamaldonadosc.workers.dev/api/webhook`.
 
 El Worker aloja una copia de prueba separada en `https://hoshi-checkout-test.mikamaldonadosc.workers.dev`. Los archivos públicos se preparan con `node build-test.mjs` desde `backend`; nunca se copia el backend ni los secretos. `/api/health` informa el estado. D1 registró una orden de prueba de dos Espejos Nube por $1.180 y Mercado Pago abrió el checkout. Sigue pendiente completar y verificar los tres resultados de pago y la recepción de webhooks firmados.
+
+La vista local conecta con ese Worker de prueba por HTTPS. CORS permite `null` para archivos `file://` y los puertos locales 4173; `null` no identifica un archivo concreto y abarca también otros orígenes opacos. Esta excepción es exclusiva del entorno de prueba y debe eliminarse antes de cualquier integración real. La tienda HTTPS de prueba sigue siendo la opción recomendada para reproducir todo el recorrido.

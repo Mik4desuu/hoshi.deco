@@ -34,8 +34,25 @@ async function refreshOrder(env, local) {
   return status;
 }
 
+// The null origin is needed for the local file preview and is accepted only by
+// this isolated test Worker. Never reuse this allowlist for real payments.
+function allowedOrigin(origin, env) {
+  return [env.STORE_ORIGIN, 'null', 'http://localhost:4173', 'http://127.0.0.1:4173'].includes(origin);
+}
+
 export default {
   async fetch(request, env) {
+    const origin = request.headers.get('Origin');
+    const cors = allowedOrigin(origin, env) ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', Vary: 'Origin' } : { Vary: 'Origin' };
+    if (request.method === 'OPTIONS') return new Response(null, { status: allowedOrigin(origin, env) ? 204 : 403, headers: cors });
+    const response = await handleRequest(request, env);
+    const headers = new Headers(response.headers);
+    Object.entries(cors).forEach(([key, value]) => headers.set(key, value));
+    return new Response(response.body, { status: response.status, headers });
+  },
+};
+
+async function handleRequest(request, env) {
     const url = new URL(request.url);
     try {
       if (request.method === 'GET' && url.pathname === '/api/health') {
@@ -43,7 +60,7 @@ export default {
       }
       if (request.method === 'POST' && url.pathname === '/api/checkout') {
         if (env.CHECKOUT_ENABLED !== 'true' || !env.MP_TEST_ACCESS_TOKEN) return json({ error: 'Checkout de prueba deshabilitado.' }, 503);
-        if (request.headers.get('Origin') !== env.STORE_ORIGIN) return json({ error: 'Origen inválido.' }, 403);
+        if (!allowedOrigin(request.headers.get('Origin'), env)) return json({ error: 'Origen inválido.' }, 403);
         const body = await request.json();
         if (body.delivery !== 'retiro') return json({ error: 'La cadetería debe cotizarse antes de pagar.' }, 400);
         if (!Array.isArray(body.items) || !body.items.length || body.items.length > 30 || typeof body.email !== 'string' || body.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) return json({ error: 'Datos inválidos.' }, 400);
@@ -87,5 +104,4 @@ export default {
       }
       return json({ error: 'No encontrado.' }, 404);
     } catch { return json({ error: 'No se pudo procesar la solicitud.' }, 500); }
-  },
-};
+}

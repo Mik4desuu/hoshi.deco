@@ -15,6 +15,8 @@ const selectionTotal = document.querySelector('.selection-total');
 const selectionWhatsApp = document.querySelector('.selection-whatsapp');
 const selectionToast = document.querySelector('.selection-toast');
 const isTestStore = window.location.hostname === 'hoshi-checkout-test.mikamaldonadosc.workers.dev';
+const isLocalPreview = window.location.protocol === 'file:' || ['localhost', '127.0.0.1'].includes(window.location.hostname);
+const apiBase = isLocalPreview ? 'https://hoshi-checkout-test.mikamaldonadosc.workers.dev' : '';
 if (isTestStore) {
   document.querySelector('#test-store-banner').hidden = false;
   document.querySelectorAll('a[href^="https://wa.me/"]').forEach((link) => {
@@ -818,7 +820,7 @@ async function checkPaymentStatus() {
   const message = document.querySelector('#payment-result-message');
   message.textContent = 'Consultando el estado directamente con Mercado Pago…';
   try {
-    const response = await fetch(`/api/order-status?id=${encodeURIComponent(paymentOrderId)}`, { cache: 'no-store' });
+    const response = await fetch(`${apiBase}/api/order-status?id=${encodeURIComponent(paymentOrderId)}`, { cache: 'no-store' });
     if (!response.ok) throw new Error('No se pudo verificar el estado.');
     const result = await response.json();
     message.textContent = { approved: 'Pago de prueba aprobado.', rejected: 'Pago de prueba rechazado o cancelado.', pending: 'Pago de prueba pendiente. Podés consultar nuevamente más tarde.' }[result.status] || 'Estado no disponible.';
@@ -843,14 +845,14 @@ document.querySelector('#checkout-test-form')?.addEventListener('submit', async 
   button.disabled = true;
   message.textContent = 'Preparando el checkout de prueba…';
   try {
-    const response = await fetch('/api/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: selection, delivery: 'retiro', email: new FormData(form).get('email') }) });
+    const response = await fetch(`${apiBase}/api/checkout`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: selection, delivery: 'retiro', email: new FormData(form).get('email') }) });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'No se pudo iniciar el pago.');
     const checkout = new URL(result.checkout_url);
     if (checkout.protocol !== 'https:' || checkout.hostname !== 'www.mercadopago.com.uy') throw new Error('Dirección de checkout inválida.');
     window.location.assign(checkout.href);
   } catch (error) {
-    message.textContent = error.message || 'El checkout de prueba no está disponible.';
+    message.textContent = error instanceof TypeError ? 'No se pudo conectar con el servidor de prueba. Revisá tu conexión e intentá nuevamente.' : (error.message || 'El checkout de prueba no está disponible.');
     button.disabled = false;
   }
 });
