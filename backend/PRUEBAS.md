@@ -17,4 +17,4 @@ El importe de cadetería se coordina por WhatsApp y no se cobra automáticamente
 - Base D1 independiente: `hoshi-checkout-test`, vinculada como `DB`.
 - URL prevista para notificaciones: `https://hoshi-checkout-test.mikamaldonadosc.workers.dev/api/webhook`.
 
-Cloudflare confirmó el despliegue, pero el acceso HTTPS desde este equipo falló durante la comprobación inicial. Verificar conectividad y certificado antes de configurar o probar webhooks. El Worker aún no tiene los secretos ni un sitio HTTPS de prueba asociado; `STORE_ORIGIN` conserva su valor local. No habilitar el checkout hasta resolver estos puntos y validar las credenciales de prueba.
+El 28 de diciembre de 2026, el certificado HTTPS se validó para el nombre del Worker. `/api/health` respondió 200 y `/api/webhook` respondió 401 ante un POST sin firma, como corresponde. El Worker aún no tiene los secretos ni un sitio HTTPS de prueba asociado; `STORE_ORIGIN` conserva su valor local. No habilitar el checkout hasta resolver estos puntos y validar las credenciales de prueba.

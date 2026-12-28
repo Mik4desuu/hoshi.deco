@@ -2,6 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from './worker.mjs';
 
+test('health reports the disabled test checkout', async () => {
+  const response = await worker.fetch(new Request('https://test.invalid/api/health'), { CHECKOUT_ENABLED: 'false' });
+  assert.deepEqual(await response.json(), { ok: true, environment: 'test', checkout_enabled: false });
+});
+
 test('checkout remains disabled and unsigned webhooks are rejected', async () => {
   const env = { CHECKOUT_ENABLED: 'false' };
   assert.equal((await worker.fetch(new Request('https://test.invalid/api/checkout', { method: 'POST' }), env)).status, 503);

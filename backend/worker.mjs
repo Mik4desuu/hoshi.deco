@@ -38,6 +38,9 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
+      if (request.method === 'GET' && url.pathname === '/api/health') {
+        return json({ ok: true, environment: 'test', checkout_enabled: env.CHECKOUT_ENABLED === 'true' });
+      }
       if (request.method === 'POST' && url.pathname === '/api/checkout') {
         if (env.CHECKOUT_ENABLED !== 'true' || !env.MP_TEST_ACCESS_TOKEN) return json({ error: 'Checkout de prueba deshabilitado.' }, 503);
         if (request.headers.get('Origin') !== env.STORE_ORIGIN) return json({ error: 'Origen inválido.' }, 403);
