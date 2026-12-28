@@ -22,6 +22,18 @@ async function mpFetch(env, path, options = {}) {
   return fetch(`https://api.mercadopago.com${path}`, { ...options, headers: { Authorization: `Bearer ${env.MP_TEST_ACCESS_TOKEN}`, 'Content-Type': 'application/json', ...options.headers } });
 }
 
+async function refreshOrder(env, local) {
+  if (!local.mp_id) return local.status;
+  const response = await mpFetch(env, `/v1/orders/${encodeURIComponent(local.mp_id)}`);
+  if (!response.ok) throw new Error('order lookup failed');
+  const order = await response.json();
+  if (order.id !== local.mp_id || order.external_reference !== local.id || order.currency !== 'UYU' || Math.round(Number(order.total_amount) * 100) !== local.amount_cents) throw new Error('order mismatch');
+  const approved = order.status === 'processed' && order.status_detail === 'accredited' && Math.round(Number(order.total_paid_amount) * 100) === local.amount_cents;
+  const status = approved ? 'approved' : ['failed', 'canceled', 'expired'].includes(order.status) ? 'rejected' : 'pending';
+  await env.DB.prepare('UPDATE orders SET status = ?, mp_status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').bind(status, order.status, local.id).run();
+  return status;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -43,7 +55,8 @@ export default {
         }
         const id = crypto.randomUUID();
         await env.DB.prepare('INSERT INTO orders (id, amount_cents, items_json, delivery) VALUES (?, ?, ?, ?)').bind(id, total, JSON.stringify(items), body.delivery).run();
-        const response = await mpFetch(env, '/v1/orders', { method: 'POST', headers: { 'X-Idempotency-Key': id }, body: JSON.stringify({ type: 'online', processing_mode: 'manual', total_amount: money(total), external_reference: id, payer: { email: body.email }, items }) });
+        const returnUrl = `${env.STORE_ORIGIN}/?pedido=${id}`;
+        const response = await mpFetch(env, '/v1/orders', { method: 'POST', headers: { 'X-Idempotency-Key': id }, body: JSON.stringify({ type: 'online', processing_mode: 'manual', capture_mode: 'automatic_async', total_amount: money(total), external_reference: id, payer: { email: body.email }, items, config: { online: { success_url: returnUrl, failure_url: returnUrl, pending_url: returnUrl, auto_return: 'all' } } }) });
         if (!response.ok) return json({ error: 'No se pudo crear el checkout de prueba.' }, 502);
         const order = await response.json();
         // Reject any response that is not explicitly a test order for Uruguay.
@@ -51,19 +64,21 @@ export default {
         await env.DB.prepare('UPDATE orders SET mp_id = ?, mp_status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').bind(order.id, order.status, id).run();
         return json({ checkout_url: order.checkout_url });
       }
+      if (request.method === 'GET' && url.pathname === '/api/order-status') {
+        const id = url.searchParams.get('id');
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id || '')) return json({ error: 'Pedido inválido.' }, 400);
+        const local = await env.DB.prepare('SELECT id, mp_id, amount_cents, status FROM orders WHERE id = ?').bind(id).first();
+        if (!local) return json({ error: 'Pedido no encontrado.' }, 404);
+        const status = await refreshOrder(env, local);
+        return json({ status });
+      }
       if (request.method === 'POST' && url.pathname === '/api/webhook') {
         const id = url.searchParams.get('data.id');
         if (!await validSignature(request, env.MP_WEBHOOK_SECRET, id)) return json({ error: 'Firma inválida.' }, 401);
         if (!/^ORDTST[A-Z0-9]+$/i.test(id)) return json({ error: 'Orden fuera de prueba.' }, 400);
-        const local = await env.DB.prepare('SELECT id, amount_cents FROM orders WHERE mp_id = ?').bind(id).first();
+        const local = await env.DB.prepare('SELECT id, mp_id, amount_cents, status FROM orders WHERE mp_id = ?').bind(id).first();
         if (!local) return json({ error: 'Orden desconocida.' }, 404);
-        const response = await mpFetch(env, `/v1/orders/${encodeURIComponent(id)}`);
-        if (!response.ok) return json({ error: 'No se pudo verificar la orden.' }, 503);
-        const order = await response.json();
-        if (order.id !== id || order.external_reference !== local.id || order.currency !== 'UYU' || Number(order.total_amount) * 100 !== local.amount_cents) return json({ error: 'La orden no coincide.' }, 400);
-        const approved = order.status === 'processed' && order.status_detail === 'accredited' && Number(order.total_paid_amount) * 100 === local.amount_cents;
-        const status = approved ? 'approved' : ['failed', 'canceled', 'expired'].includes(order.status) ? 'rejected' : 'pending';
-        await env.DB.prepare('UPDATE orders SET status = ?, mp_status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').bind(status, order.status, local.id).run();
+        await refreshOrder(env, local);
         return json({ ok: true });
       }
       return json({ error: 'No encontrado.' }, 404);

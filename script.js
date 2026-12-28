@@ -800,6 +800,24 @@ selectionBackdrop?.addEventListener('click', (event) => {
   }
 });
 selectionWhatsApp?.addEventListener('click', sendSelectionToWhatsApp);
+const paymentOrderId = new URL(window.location.href).searchParams.get('pedido');
+async function checkPaymentStatus() {
+  const message = document.querySelector('#payment-result-message');
+  message.textContent = 'Consultando el estado directamente con Mercado Pago…';
+  try {
+    const response = await fetch(`/api/order-status?id=${encodeURIComponent(paymentOrderId)}`, { cache: 'no-store' });
+    if (!response.ok) throw new Error('No se pudo verificar el estado.');
+    const result = await response.json();
+    message.textContent = { approved: 'Pago de prueba aprobado.', rejected: 'Pago de prueba rechazado o cancelado.', pending: 'Pago de prueba pendiente. Podés consultar nuevamente más tarde.' }[result.status] || 'Estado no disponible.';
+  } catch {
+    message.textContent = 'No pudimos verificar el estado. Intentá nuevamente más tarde.';
+  }
+}
+if (paymentOrderId) {
+  document.querySelector('#payment-result').hidden = false;
+  document.querySelector('#payment-check-again').addEventListener('click', checkPaymentStatus);
+  checkPaymentStatus();
+}
 document.querySelector('#checkout-test-form')?.addEventListener('submit', async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
