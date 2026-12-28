@@ -14,8 +14,7 @@ const selectionSubtotal = document.querySelector('.selection-subtotal');
 const selectionTotal = document.querySelector('.selection-total');
 const selectionWhatsApp = document.querySelector('.selection-whatsapp');
 const selectionToast = document.querySelector('.selection-toast');
-// Reemplazá este valor por el número real de Hoshi.deco, incluyendo el código de país y sin + ni espacios.
-const WHATSAPP_NUMBER = '';
+const WHATSAPP_NUMBER = '59893331391';
 const SELECTION_STORAGE_KEY = 'hoshi-selection';
 const MASCOT_DISABLED_STORAGE_KEY = 'hoshi-mascot-disabled';
 const MASCOT_GREETING_SESSION_KEY = 'hoshi-mascot-greeting-seen';
