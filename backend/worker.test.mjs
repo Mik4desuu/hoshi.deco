@@ -19,6 +19,24 @@ test('shipping with an unknown price cannot reach Mercado Pago', async () => {
   assert.equal((await worker.fetch(request, env)).status, 400);
 });
 
+test('signed webhook verifies the remote order before recording receipt', async () => {
+  const originalFetch = globalThis.fetch;
+  const id = '12345678-1234-4123-8123-123456789abc';
+  const mpId = 'ORDTST123';
+  const local = { id, mp_id: mpId, amount_cents: 85000, status: 'pending' };
+  const statements = [];
+  const env = { MP_TEST_ACCESS_TOKEN: 'dummy', MP_WEBHOOK_SECRET: 'test-secret', DB: { prepare: (sql) => ({ bind: () => ({ first: async () => local, run: async () => { statements.push(sql); } }) }) } };
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.MP_WEBHOOK_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('id:ordtst123;request-id:request-1;ts:12345;'));
+  const signature = [...new Uint8Array(mac)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  try {
+    globalThis.fetch = async () => Response.json({ id: mpId, external_reference: id, currency: 'UYU', total_amount: '850.00', total_paid_amount: '0.00', status: 'created' });
+    const response = await worker.fetch(new Request(`https://test.invalid/api/webhook?data.id=${mpId}`, { method: 'POST', headers: { 'x-request-id': 'request-1', 'x-signature': `ts=12345,v1=${signature}` } }), env);
+    assert.equal(response.status, 200);
+    assert.ok(statements.some((sql) => sql.startsWith('INSERT INTO webhook_receipts')));
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test('status is derived from verified order data, not redirect parameters', async () => {
   const originalFetch = globalThis.fetch;
   const id = '12345678-1234-4123-8123-123456789abc';

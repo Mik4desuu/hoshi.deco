@@ -82,6 +82,7 @@ export default {
         const local = await env.DB.prepare('SELECT id, mp_id, amount_cents, status FROM orders WHERE mp_id = ?').bind(id).first();
         if (!local) return json({ error: 'Orden desconocida.' }, 404);
         await refreshOrder(env, local);
+        await env.DB.prepare('INSERT INTO webhook_receipts (order_id) VALUES (?)').bind(local.id).run();
         return json({ ok: true });
       }
       return json({ error: 'No encontrado.' }, 404);

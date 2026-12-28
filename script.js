@@ -14,6 +14,14 @@ const selectionSubtotal = document.querySelector('.selection-subtotal');
 const selectionTotal = document.querySelector('.selection-total');
 const selectionWhatsApp = document.querySelector('.selection-whatsapp');
 const selectionToast = document.querySelector('.selection-toast');
+const isTestStore = window.location.hostname === 'hoshi-checkout-test.mikamaldonadosc.workers.dev';
+if (isTestStore) {
+  document.querySelector('#test-store-banner').hidden = false;
+  document.querySelectorAll('a[href^="https://wa.me/"]').forEach((link) => {
+    link.removeAttribute('href');
+    link.setAttribute('aria-disabled', 'true');
+  });
+}
 const WHATSAPP_NUMBER = '59893331391';
 const SELECTION_STORAGE_KEY = 'hoshi-selection';
 const MASCOT_DISABLED_STORAGE_KEY = 'hoshi-mascot-disabled';
@@ -524,6 +532,7 @@ function closeSelection() {
 }
 
 function sendSelectionToWhatsApp() {
+  if (isTestStore) return;
   const orderLines = selection.map((item) => {
     const product = getProduct(item.id);
     const variant = getVariant(product, item.variantId);
@@ -800,6 +809,10 @@ selectionBackdrop?.addEventListener('click', (event) => {
   }
 });
 selectionWhatsApp?.addEventListener('click', sendSelectionToWhatsApp);
+if (isTestStore && selectionWhatsApp) {
+  selectionWhatsApp.disabled = true;
+  selectionWhatsApp.textContent = 'WhatsApp deshabilitado en pruebas';
+}
 const paymentOrderId = new URL(window.location.href).searchParams.get('pedido');
 async function checkPaymentStatus() {
   const message = document.querySelector('#payment-result-message');

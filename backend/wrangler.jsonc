@@ -2,6 +2,7 @@
   "name": "hoshi-checkout-test",
   "main": "worker.mjs",
   "compatibility_date": "2026-01-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "d1_databases": [{ "binding": "DB", "database_name": "hoshi-checkout-test", "database_id": "202ad7d7-88e7-4351-a6ae-ed951939303a" }],
-  "vars": { "CHECKOUT_ENABLED": "false", "STORE_ORIGIN": "http://localhost:4173" }
+  "vars": { "CHECKOUT_ENABLED": "true", "STORE_ORIGIN": "https://hoshi-checkout-test.mikamaldonadosc.workers.dev" }
 }
