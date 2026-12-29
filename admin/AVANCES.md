@@ -5,12 +5,13 @@
 - Acceso GitHub OAuth con comprobación del identificador de cuenta y correo verificado, estado de un uso, PKCE, sesión con vencimiento y cierre de sesión. Las llamadas a GitHub no siguen redirecciones.
 - Gestión privada de borradores, duplicación y archivado; vista previa básica, estructura de fotos y variantes, e importación individual desde una copia de Hoshi Gestión.
 - Consulta de pedidos de prueba y edición de estados básicos de producción y entrega.
+- Resumen de pedidos de prueba con ventas aprobadas por día, semana y mes, filtros por fecha, gráfico diario, artículos más vendidos y productos con stock bajo. La ganancia permanece sin calcular cuando faltan costos y comisiones vinculados a las ventas.
 - Exportación privada JSON de productos, costos, referencias de fotos, variantes, pedidos y estados. No incluye los archivos de imágenes, sesiones ni credenciales; no implementa restauración y no garantiza una instantánea transaccional entre ambas bases.
 
 ## Probado
 
-Pruebas automatizadas con servicios simulados, incluida validación de identidad y denegación de exportación sin autenticación. La prueba real llegó a GitHub y demostró que el panel rechaza una cuenta distinta de la autorizada. Falta completar un acceso real con la cuenta autorizada y probar la exportación desde el navegador autenticado.
+Pruebas automatizadas con servicios simulados y SQLite, incluida validación de identidad, denegación de acceso sin autenticación y cálculo del resumen con pedidos de distintos estados y fechas. La prueba real llegó a GitHub y demostró que el panel rechaza una cuenta distinta de la autorizada. Falta completar un acceso real con la cuenta autorizada y probar la exportación desde el navegador autenticado.
 
 ## Pendiente
 
-Carga real y optimización de fotos (R2 no activado), publicación y sincronización del catálogo y precios del checkout, baja de productos, configuración y validación de promociones, protección operativa adicional, copias completas de imágenes y restauración, gestión comercial completa, rentabilidad, gráficos y pruebas responsive integrales. No habilitar cobros reales ni publicar en producción. Las diferencias por medio de pago requieren revisión legal y comercial antes de habilitarse.
+Carga real y optimización de fotos (R2 no activado), publicación y sincronización del catálogo y precios del checkout, baja de productos, configuración y validación de promociones, protección operativa adicional, copias completas de imágenes y restauración, gestión comercial completa, rentabilidad y pruebas responsive integrales. No habilitar cobros reales ni publicar en producción. Las diferencias por medio de pago requieren revisión legal y comercial antes de habilitarse.

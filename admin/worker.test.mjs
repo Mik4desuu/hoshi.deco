@@ -52,3 +52,10 @@ test('private export requires authentication and excludes sessions', async () =>
     assert.ok(queries.every((sql) => !/sessions|oauth_states/i.test(sql)));
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test('dashboard rejects unauthenticated requests before reading databases', async () => {
+  let touched = false;
+  const env = { ...authEnv, DB: { prepare() { touched = true; throw new Error('unexpected'); } }, ORDERS_DB: { prepare() { touched = true; throw new Error('unexpected'); } } };
+  const response = await worker.fetch(new Request('https://admin.example.com/api/dashboard'), env);
+  assert.equal(response.status, 403); assert.equal(touched, false);
+});

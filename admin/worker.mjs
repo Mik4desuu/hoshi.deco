@@ -1,5 +1,6 @@
 // Static Assets do not forward ctx.access; validate Access's signed JWT instead.
 import { githubAuth } from './github-auth.mjs';
+import { dashboard } from './dashboard.mjs';
 const send = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 const decode = (value) => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), (character) => character.charCodeAt(0));
 async function verifyAccess(request, env) {
@@ -59,6 +60,10 @@ export default {
       }
     } else if (!await verifyAccess(request, env)) return send({ error: 'Acceso denegado.' }, 403);
     if (!['GET', 'HEAD'].includes(request.method) && request.headers.get('Origin') !== env.ADMIN_ORIGIN) return send({ error: 'Origen no autorizado.' }, 403);
+    if (url.pathname === '/api/dashboard' && request.method === 'GET') {
+      const result = await dashboard(env, url.searchParams);
+      return result.error ? send({ error: result.error }, result.status) : send(result);
+    }
     if (url.pathname === '/api/export' && request.method === 'GET') {
       if (!env.ORDERS_DB) return send({ error: 'La base de pedidos no está vinculada; no se puede exportar una copia completa.' }, 503);
       const tables = ['products', 'product_photos', 'product_variants', 'order_progress'];

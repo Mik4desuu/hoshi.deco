@@ -203,3 +203,38 @@ async function loadOrders() {
 }
 loadOrders().catch(() => { document.querySelector('#orders').textContent = 'No se pudieron cargar los pedidos.'; });
 loadProducts().catch(() => { products.textContent = 'No se pudieron cargar los productos.'; });
+
+const currency = (cents) => new Intl.NumberFormat('es-UY', { style: 'currency', currency: 'UYU' }).format(cents / 100);
+async function loadDashboard() {
+  const form = document.querySelector('#dashboard-filter');
+  const params = new URLSearchParams();
+  if (form.elements.from.value) params.set('from', form.elements.from.value);
+  if (form.elements.to.value) params.set('to', form.elements.to.value);
+  const response = await fetch(`/api/dashboard?${params}`, { cache: 'no-store' });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'No se pudo cargar el resumen.');
+  form.elements.from.value = data.from; form.elements.to.value = data.to;
+  document.querySelector('#dashboard-message').textContent = '';
+  const metrics = document.querySelector('#dashboard-metrics'); metrics.replaceChildren();
+  [['Hoy', currency(data.today_cents)], ['Esta semana', currency(data.week_cents)], ['Este mes', currency(data.month_cents)], ['Ventas del período', currency(data.approved_cents)], ['Pedidos del período', data.orders], ['Pagos pendientes', data.pending]].forEach(([label, value]) => {
+    const card = document.createElement('article'); card.className = 'metric';
+    const caption = document.createElement('span'); caption.textContent = label;
+    const number = document.createElement('strong'); number.textContent = value;
+    card.append(caption, number); metrics.append(card);
+  });
+  const chart = document.querySelector('#dashboard-chart'); chart.replaceChildren();
+  if (!data.timeline.length) chart.textContent = 'Todavía no hay ventas aprobadas en este período.';
+  const max = Math.max(1, ...data.timeline.map((item) => item.amount_cents));
+  data.timeline.forEach((item) => {
+    const row = document.createElement('div'); row.className = 'chart-row';
+    const label = document.createElement('span'); label.textContent = item.day;
+    const bar = document.createElement('span'); bar.className = 'chart-bar'; bar.style.width = `${Math.max(1, Math.round(item.amount_cents / max * 100))}%`;
+    const amount = document.createElement('strong'); amount.textContent = currency(item.amount_cents);
+    row.append(label, bar, amount); chart.append(row);
+  });
+  const list = (target, rows, empty, format) => { const container = document.querySelector(target); container.replaceChildren(); if (!rows.length) container.textContent = empty; rows.forEach((row) => { const line = document.createElement('p'); line.textContent = format(row); container.append(line); }); };
+  list('#dashboard-top', data.top_products, 'Todavía no hay productos vendidos.', (item) => `${item.title} · ${item.quantity} unidades`);
+  list('#dashboard-stock', data.low_stock, 'No hay productos con stock bajo.', (item) => `${item.name} · ${item.stock} unidades`);
+}
+document.querySelector('#dashboard-filter').addEventListener('submit', (event) => { event.preventDefault(); loadDashboard().catch((error) => { document.querySelector('#dashboard-message').textContent = error.message; }); });
+loadDashboard().catch((error) => { document.querySelector('#dashboard-message').textContent = error.message; });
