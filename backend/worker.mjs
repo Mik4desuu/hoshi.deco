@@ -59,11 +59,13 @@ async function handleRequest(request, env) {
         return json({ ok: true, environment: 'test', checkout_enabled: env.CHECKOUT_ENABLED === 'true' });
       }
       if (request.method === 'GET' && url.pathname === '/api/catalog') {
+        if (env.CATALOG_SYNC_ENABLED !== 'true') return json({ error: 'Catálogo en preparación.' }, 503);
         const result = await env.DB.prepare('SELECT payload FROM public_products ORDER BY updated_at DESC,id').all();
         return json({ products: result.results.map((row) => JSON.parse(row.payload)) });
       }
       const publicPhoto = url.pathname.match(/^\/api\/catalog\/photos\/([0-9a-f-]{36})$/i);
       if (request.method === 'GET' && publicPhoto) {
+        if (env.CATALOG_SYNC_ENABLED !== 'true') return json({ error: 'Catálogo en preparación.' }, 503);
         const record = await env.DB.prepare('SELECT object_key,content_type FROM public_photos WHERE id=?').bind(publicPhoto[1]).first();
         if (!record || !env.PHOTOS) return json({ error: 'Foto no encontrada.' }, 404);
         const image = await env.PHOTOS.get(record.object_key, 'arrayBuffer');

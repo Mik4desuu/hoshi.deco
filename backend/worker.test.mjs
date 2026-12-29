@@ -83,7 +83,7 @@ test('status is derived from verified order data, not redirect parameters', asyn
 test('public photos are served only when listed in the public photo projection', async () => {
   const id = '12345678-1234-4123-8123-123456789abc';
   let allowed = false; let reads = 0;
-  const env = { DB: { prepare: () => ({ bind: () => ({ first: async () => allowed ? { object_key:'hidden/key', content_type:'image/jpeg' } : null }) }) }, PHOTOS: { get: async () => { reads++; return new Uint8Array([1,2,3]).buffer; } } };
+  const env = { CATALOG_SYNC_ENABLED: 'true', DB: { prepare: () => ({ bind: () => ({ first: async () => allowed ? { object_key:'hidden/key', content_type:'image/jpeg' } : null }) }) }, PHOTOS: { get: async () => { reads++; return new Uint8Array([1,2,3]).buffer; } } };
   const request = () => new Request(`https://test.invalid/api/catalog/photos/${id}`);
   assert.equal((await worker.fetch(request(), env)).status, 404); assert.equal(reads,0);
   allowed = true;
@@ -94,7 +94,7 @@ test('public photos are served only when listed in the public photo projection',
 
 test('catalog returns only public projections and never returns photo storage keys', async () => {
   const payload = { id:'p', name:'Pieza', photos:[{id:'f'}], variants:[] };
-  const env = { DB: { prepare: () => ({ all: async () => ({ results: [{ payload: JSON.stringify(payload) }] }) }) } };
+  const env = { CATALOG_SYNC_ENABLED: 'true', DB: { prepare: () => ({ all: async () => ({ results: [{ payload: JSON.stringify(payload) }] }) }) } };
   const response = await worker.fetch(new Request('https://test.invalid/api/catalog'), env);
   assert.deepEqual(await response.json(), { products: [payload] });
 });

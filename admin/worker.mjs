@@ -112,6 +112,7 @@ export default {
     }
     const productRoute = url.pathname.match(/^\/api\/products\/([0-9a-f-]{36})(?:\/(duplicate|archive|restore|publish|unpublish))?$/i);
     if (productRoute && request.method === 'POST' && productRoute[2] === 'publish') {
+      if (env.CATALOG_SYNC_ENABLED !== 'true') return send({ error: 'La publicación todavía no está habilitada.' }, 503);
       if (!env.ORDERS_DB) return send({ error: 'Catálogo de prueba no disponible.' }, 503);
       let projection;
       try { projection = await productProjection(env.DB, productRoute[1]); }
@@ -122,6 +123,7 @@ export default {
       return send({ ok: true });
     }
     if (productRoute && request.method === 'POST' && productRoute[2] === 'unpublish') {
+      if (env.CATALOG_SYNC_ENABLED !== 'true') return send({ error: 'La publicación todavía no está habilitada.' }, 503);
       if (!env.ORDERS_DB) return send({ error: 'Catálogo de prueba no disponible.' }, 503);
       await removePublicSnapshot(env.ORDERS_DB, productRoute[1]);
       await env.DB.prepare("UPDATE products SET state='draft', updated_at=CURRENT_TIMESTAMP WHERE id=? AND state='published'").bind(productRoute[1]).run();
@@ -130,8 +132,20 @@ export default {
     if (productRoute && request.method === 'PUT' && !productRoute[2]) {
       const input = await readProduct(request);
       if (!validProduct(input)) return send({ error: 'Revisá los datos del producto.' }, 400);
-      const result = await env.DB.prepare("UPDATE products SET name=?, price_cents=?, discount_cents=?, category=?, description=?, dimensions=?, materials=?, care=?, stock=?, made_to_order=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND state='draft'").bind(input.name.trim(), input.price_cents, input.discount_cents ?? 0, input.category, input.description, input.dimensions ?? '', input.materials ?? '', input.care ?? '', input.stock, input.made_to_order ? 1 : 0, productRoute[1]).run();
-      return result.meta.changes ? send({ ok: true }) : send({ error: 'No se encontró un borrador editable.' }, 404);
+      const current = await env.DB.prepare("SELECT state FROM products WHERE id=? AND state IN ('draft','published')").bind(productRoute[1]).first();
+      if (!current) return send({ error: 'No se encontró un producto editable.' }, 404);
+      if (current.state === 'published') {
+        if (env.CATALOG_SYNC_ENABLED !== 'true' || !env.ORDERS_DB) return send({ error: 'Catálogo de prueba no disponible.' }, 503);
+        // Fail closed: remove the old price before changing the private source.
+        await removePublicSnapshot(env.ORDERS_DB, productRoute[1]);
+      }
+      const result = await env.DB.prepare("UPDATE products SET name=?, price_cents=?, discount_cents=?, category=?, description=?, dimensions=?, materials=?, care=?, stock=?, made_to_order=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND state IN ('draft','published')").bind(input.name.trim(), input.price_cents, input.discount_cents ?? 0, input.category, input.description, input.dimensions ?? '', input.materials ?? '', input.care ?? '', input.stock, input.made_to_order ? 1 : 0, productRoute[1]).run();
+      if (!result.meta.changes) return send({ error: 'No se encontró un producto editable.' }, 404);
+      if (current.state === 'published') {
+        try { await writePublicSnapshot(env.ORDERS_DB, await productProjection(env.DB, productRoute[1])); }
+        catch { return send({ error: 'Cambios guardados; el producto quedó oculto hasta volver a publicar.' }, 503); }
+      }
+      return send({ ok: true });
     }
     if (productRoute && request.method === 'POST' && productRoute[2] === 'archive') {
       const result = await env.DB.prepare("UPDATE products SET state='archived', updated_at=CURRENT_TIMESTAMP WHERE id=? AND state='draft'").bind(productRoute[1]).run();
