@@ -143,21 +143,34 @@ export default {
       const image = await readImage(request);
       if (!image) return send({ error: 'Usá una imagen JPG, PNG o WebP de hasta 4 MB.' }, 400);
       const id = crypto.randomUUID(); const key = `drafts/${product.id}/${id}`;
-      await env.PHOTOS.put(key, image.bytes, { httpMetadata: { contentType: image.type } });
+      await env.PHOTOS.put(key, image.bytes.buffer);
       try { await env.DB.prepare('INSERT INTO product_photos (id,product_id,object_key,content_type,position,is_cover) VALUES (?,?,?,?,?,?)').bind(id, product.id, key, image.type, count.n, count.n === 0 ? 1 : 0).run(); }
       catch (error) { await env.PHOTOS.delete(key); throw error; }
       return send({ id }, 201);
     }
     const photoRoute = url.pathname.match(/^\/api\/photos\/([0-9a-f-]{36})(?:\/(cover|up|down))?$/i);
     if (photoRoute) {
-      const photo = await env.DB.prepare('SELECT id,product_id,object_key,content_type,position FROM product_photos WHERE id=?').bind(photoRoute[1]).first();
+      const photo = await env.DB.prepare('SELECT f.id,f.product_id,f.object_key,f.content_type,f.position,p.state FROM product_photos f JOIN products p ON p.id=f.product_id WHERE f.id=?').bind(photoRoute[1]).first();
       if (!photo) return send({ error: 'Foto no encontrada.' }, 404);
       if (request.method === 'GET' && !photoRoute[2]) {
         if (!env.PHOTOS) return send({ error: 'Almacenamiento no configurado.' }, 503);
-        const object = await env.PHOTOS.get(photo.object_key);
+        const object = await env.PHOTOS.get(photo.object_key, 'arrayBuffer');
         if (!object) return send({ error: 'Foto no encontrada.' }, 404);
-        return new Response(object.body, { headers: { 'Content-Type': photo.content_type, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" } });
+        return new Response(object, { headers: { 'Content-Type': photo.content_type, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" } });
       }
+      if (request.method === 'DELETE' && !photoRoute[2]) {
+        if (photo.state !== 'draft') return send({ error: 'Solo se pueden modificar fotos de borradores.' }, 409);
+        if (!env.PHOTOS) return send({ error: 'Almacenamiento no configurado.' }, 503);
+        const used = await env.DB.prepare('SELECT id FROM product_variants WHERE photo_id=? LIMIT 1').bind(photo.id).first();
+        if (used) return send({ error: 'Primero cambiá la foto de las variantes que la usan.' }, 409);
+        await env.DB.batch([
+          env.DB.prepare('DELETE FROM product_photos WHERE id=?').bind(photo.id),
+          env.DB.prepare('UPDATE product_photos SET is_cover=1 WHERE id=(SELECT id FROM product_photos WHERE product_id=? ORDER BY position,id LIMIT 1) AND NOT EXISTS (SELECT 1 FROM product_photos WHERE product_id=? AND is_cover=1)').bind(photo.product_id, photo.product_id),
+        ]);
+        try { await env.PHOTOS.delete(photo.object_key); } catch { return send({ ok: true, cleanup_pending: true }); }
+        return send({ ok: true });
+      }
+      if (request.method === 'POST' && photo.state !== 'draft') return send({ error: 'Solo se pueden modificar fotos de borradores.' }, 409);
       if (request.method === 'POST' && photoRoute[2] === 'cover') {
         await env.DB.batch([env.DB.prepare('UPDATE product_photos SET is_cover=0 WHERE product_id=?').bind(photo.product_id), env.DB.prepare('UPDATE product_photos SET is_cover=1 WHERE id=? AND product_id=?').bind(photo.id, photo.product_id)]);
         return send({ ok: true });
@@ -176,22 +189,22 @@ export default {
     }
     if (variantsRoute && request.method === 'POST') {
       const input = await readProduct(request);
-      if (!input || typeof input.name !== 'string' || !input.name.trim() || input.name.length > 80 || !/^#[0-9a-f]{6}$/i.test(input.color || '') || typeof input.photo_id !== 'string') return send({ error: 'Ingresá nombre, color y foto.' }, 400);
+      if (!input || typeof input.name !== 'string' || !input.name.trim() || input.name.length > 80 || !/^#[0-9a-f]{6}$/i.test(input.color || '') || typeof input.photo_id !== 'string' || (input.stock != null && (!Number.isSafeInteger(input.stock) || input.stock < 0))) return send({ error: 'Revisá nombre, color, foto y stock.' }, 400);
       const photo = await env.DB.prepare("SELECT f.id FROM product_photos f JOIN products p ON p.id=f.product_id WHERE f.id=? AND p.id=? AND p.state='draft'").bind(input.photo_id, variantsRoute[1]).first();
       if (!photo) return send({ error: 'La foto no pertenece al borrador.' }, 400);
       const id = crypto.randomUUID();
-      await env.DB.prepare('INSERT INTO product_variants (id,product_id,name,color,photo_id) VALUES (?,?,?,?,?)').bind(id, variantsRoute[1], input.name.trim(), input.color, photo.id).run();
+      await env.DB.prepare('INSERT INTO product_variants (id,product_id,name,color,photo_id,stock) VALUES (?,?,?,?,?,?)').bind(id, variantsRoute[1], input.name.trim(), input.color, photo.id, input.stock ?? null).run();
       return send({ id }, 201);
     }
     const variantRoute = url.pathname.match(/^\/api\/variants\/([0-9a-f-]{36})$/i);
     if (variantRoute && request.method === 'PUT') {
       const input = await readProduct(request);
-      if (!input || typeof input.name !== 'string' || !input.name.trim() || input.name.length > 80 || !/^#[0-9a-f]{6}$/i.test(input.color || '') || typeof input.photo_id !== 'string') return send({ error: 'Ingresá nombre, color y foto.' }, 400);
+      if (!input || typeof input.name !== 'string' || !input.name.trim() || input.name.length > 80 || !/^#[0-9a-f]{6}$/i.test(input.color || '') || typeof input.photo_id !== 'string' || (input.stock != null && (!Number.isSafeInteger(input.stock) || input.stock < 0))) return send({ error: 'Revisá nombre, color, foto y stock.' }, 400);
       const variant = await env.DB.prepare("SELECT v.product_id FROM product_variants v JOIN products p ON p.id=v.product_id WHERE v.id=? AND p.state='draft'").bind(variantRoute[1]).first();
       if (!variant) return send({ error: 'Variante no encontrada.' }, 404);
       const photo = await env.DB.prepare('SELECT id FROM product_photos WHERE id=? AND product_id=?').bind(input.photo_id, variant.product_id).first();
       if (!photo) return send({ error: 'La foto no pertenece al borrador.' }, 400);
-      await env.DB.prepare('UPDATE product_variants SET name=?,color=?,photo_id=? WHERE id=?').bind(input.name.trim(), input.color, input.photo_id, variantRoute[1]).run();
+      await env.DB.prepare('UPDATE product_variants SET name=?,color=?,photo_id=?,stock=? WHERE id=?').bind(input.name.trim(), input.color, input.photo_id, input.stock ?? null, variantRoute[1]).run();
       return send({ ok: true });
     }
     if (url.pathname.startsWith('/api/')) return send({ error: 'No disponible.' }, 404);

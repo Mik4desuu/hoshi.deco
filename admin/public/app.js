@@ -38,12 +38,12 @@ async function loadMedia() {
     const img = document.createElement('img'); img.src = `/api/photos/${photo.id}`; img.alt = `Foto ${index + 1}`;
     const label = document.createElement('p'); label.textContent = photo.is_cover ? 'Portada' : `Foto ${index + 1}`;
     card.append(img, label);
-    [['cover','Portada'],['up','↑'],['down','↓']].forEach(([action, labelText]) => { const button = document.createElement('button'); button.type='button'; button.textContent=labelText; button.dataset.photo=photo.id; button.dataset.action=action; card.append(button); });
+    [['cover','Portada'],['up','↑'],['down','↓'],['delete','Eliminar']].forEach(([action, labelText]) => { const button = document.createElement('button'); button.type='button'; button.textContent=labelText; button.dataset.photo=photo.id; button.dataset.action=action; card.append(button); });
     container.append(card);
     const option = document.createElement('option'); option.value = photo.id; option.textContent = photo.is_cover ? `Foto ${index + 1} · portada` : `Foto ${index + 1}`; selector.append(option);
   });
   const variantsList = document.querySelector('#variant-list'); variantsList.replaceChildren();
-  variantList.forEach((variant) => { const row = document.createElement('p'); row.textContent = `${variant.name} · ${variant.color} · foto ${photoList.findIndex((photo) => photo.id === variant.photo_id) + 1} `; const button = document.createElement('button'); button.type = 'button'; button.textContent = 'Editar'; button.dataset.variant = variant.id; row.append(button); variantsList.append(row); });
+  variantList.forEach((variant) => { const row = document.createElement('p'); row.textContent = `${variant.name} · ${variant.color} · foto ${photoList.findIndex((photo) => photo.id === variant.photo_id) + 1} · ${variant.stock === null ? 'stock sin especificar' : `${variant.stock} disponibles`} `; const button = document.createElement('button'); button.type = 'button'; button.textContent = 'Editar'; button.dataset.variant = variant.id; row.append(button); variantsList.append(row); });
   updatePreview();
 }
 
@@ -124,25 +124,50 @@ products.addEventListener('click', async (event) => {
   message.textContent = button.dataset.action === 'duplicate' ? 'Borrador duplicado.' : button.dataset.action === 'restore' ? 'Producto restaurado como borrador.' : 'Producto archivado.';
   await loadProducts();
 });
+async function optimizePhoto(file) {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) throw new Error('Usá imágenes JPG, PNG o WebP.');
+  const bitmap = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('No se pudo preparar la fotografía.');
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.82));
+    if (!blob || blob.size > 4000000) throw new Error('La foto optimizada supera el límite de 4 MB.');
+    return blob;
+  } finally { bitmap.close(); }
+}
 document.querySelector('#photo-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   if (!editingId) return;
-  for (const file of document.querySelector('#photo-files').files) {
-    const response = await fetch(`/api/products/${editingId}/photos`, { method: 'POST', headers: { 'Content-Type': file.type }, body: file });
-    if (!response.ok) { const error = await response.json(); mediaMessage.textContent = error.error || 'No se pudo subir la foto.'; await loadMedia(); return; }
-  }
-  event.currentTarget.reset(); mediaMessage.textContent = 'Fotos guardadas.'; await loadMedia();
+  const productId = editingId;
+  const button = event.currentTarget.querySelector('button[type="submit"]'); button.disabled = true;
+  try {
+    for (const file of document.querySelector('#photo-files').files) {
+      mediaMessage.textContent = `Optimizando y subiendo ${file.name}…`;
+      const image = await optimizePhoto(file);
+      const response = await fetch(`/api/products/${productId}/photos`, { method: 'POST', headers: { 'Content-Type': image.type }, body: image });
+      if (!response.ok) { const error = await response.json(); throw new Error(error.error || 'No se pudo subir la foto.'); }
+    }
+    event.currentTarget.reset(); mediaMessage.textContent = 'Fotos guardadas.';
+  } catch (error) { mediaMessage.textContent = error.message || 'No se pudo procesar la fotografía.'; }
+  finally { button.disabled = false; if (editingId === productId) await loadMedia(); }
 });
 document.querySelector('#photo-list').addEventListener('click', async (event) => {
   const button = event.target.closest('button[data-photo]'); if (!button) return;
-  const response = await fetch(`/api/photos/${button.dataset.photo}/${button.dataset.action}`, { method: 'POST' });
-  mediaMessage.textContent = response.ok ? 'Fotos actualizadas.' : 'No se pudo actualizar la foto.';
+  const deleting = button.dataset.action === 'delete';
+  if (deleting && !confirm('¿Eliminar esta fotografía?')) return;
+  const response = await fetch(`/api/photos/${button.dataset.photo}${deleting ? '' : `/${button.dataset.action}`}`, { method: deleting ? 'DELETE' : 'POST' });
+  const result = await response.json();
+  mediaMessage.textContent = response.ok ? (result.cleanup_pending ? 'Foto quitada; limpieza del archivo pendiente.' : 'Fotos actualizadas.') : result.error || 'No se pudo actualizar la foto.';
   if (response.ok) await loadMedia();
 });
 document.querySelector('#variant-form').addEventListener('submit', async (event) => {
   event.preventDefault(); if (!editingId) return;
   const data = new FormData(event.currentTarget);
-  const response = await fetch(editingVariantId ? `/api/variants/${editingVariantId}` : `/api/products/${editingId}/variants`, { method: editingVariantId ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: data.get('variant-name'), color: data.get('variant-color'), photo_id: data.get('photo-id') }) });
+  const response = await fetch(editingVariantId ? `/api/variants/${editingVariantId}` : `/api/products/${editingId}/variants`, { method: editingVariantId ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: data.get('variant-name'), color: data.get('variant-color'), photo_id: data.get('photo-id'), stock: data.get('variant-stock') === '' ? null : Number(data.get('variant-stock')) }) });
   if (!response.ok) { const error = await response.json(); mediaMessage.textContent = error.error || 'No se pudo guardar la variante.'; return; }
   event.currentTarget.reset(); editingVariantId = null; document.querySelector('#cancel-variant').hidden = true; mediaMessage.textContent = 'Variante guardada.'; await loadMedia();
 });
@@ -154,6 +179,7 @@ document.querySelector('#variant-list').addEventListener('click', (event) => {
   variantForm.elements['variant-name'].value = variant.name;
   variantForm.elements['variant-color'].value = variant.color;
   variantForm.elements['photo-id'].value = variant.photo_id;
+  variantForm.elements['variant-stock'].value = variant.stock ?? '';
   document.querySelector('#cancel-variant').hidden = false;
   variantForm.elements['variant-name'].focus();
 });
