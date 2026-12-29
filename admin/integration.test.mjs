@@ -45,6 +45,18 @@ test('private draft, photo ordering, cover and variant association', async () =>
   assert.equal((await call(`/api/products/${id}/restore`, 'POST')).status, 200);
   assert.equal((await call(`/api/products/${id}`, 'PUT', JSON.stringify(product))).status, 200);
   assert.equal((await call(`/api/products/${id}/restore`, 'POST')).status, 404);
+  const publicDb = new DatabaseSync(':memory:');
+  publicDb.exec(await readFile(new URL('../backend/schema.sql', import.meta.url), 'utf8'));
+  env.ORDERS_DB = { prepare(sql) { const stmt = publicDb.prepare(sql); return { bind: (...args) => ({ run: async () => stmt.run(...args) }) }; }, batch: async (statements) => { for (const statement of statements) await statement.run(); } };
+  assert.equal((await call(`/api/products/${id}/publish`, 'POST')).status, 200);
+  assert.equal(db.prepare('SELECT state FROM products WHERE id=?').get(id).state, 'published');
+  const publicProduct = JSON.parse(publicDb.prepare('SELECT payload FROM public_products WHERE id=?').get(id).payload);
+  assert.equal(publicProduct.variants[0].stock, 2);
+  assert.equal(publicProduct.variants[0].photo_id, second.id);
+  assert.equal((await call(`/api/products/${id}/unpublish`, 'POST')).status, 200);
+  assert.equal(publicDb.prepare('SELECT COUNT(*) AS n FROM public_products').get().n, 0);
+  assert.equal(db.prepare('SELECT state FROM products WHERE id=?').get(id).state, 'draft');
+  publicDb.close();
   const imported = await call('/api/import-calculation', 'POST', JSON.stringify({ name: 'Calculado', salePrice: 900, costs: { total: 300, profit: 600, margin: 66.67 } }));
   assert.equal(imported.status, 201);
   const listed = await (await call('/api/products')).json();

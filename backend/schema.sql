@@ -15,3 +15,15 @@ CREATE TABLE IF NOT EXISTS webhook_receipts (
   received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (order_id) REFERENCES orders(id)
 );
+-- Public projections only; the private admin database is never bound here.
+CREATE TABLE IF NOT EXISTS public_products (
+  id TEXT PRIMARY KEY,
+  payload TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS public_photos (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL,
+  object_key TEXT NOT NULL,
+  content_type TEXT NOT NULL
+);

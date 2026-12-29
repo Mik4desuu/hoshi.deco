@@ -1,6 +1,7 @@
 // Static Assets do not forward ctx.access; validate Access's signed JWT instead.
 import { githubAuth } from './github-auth.mjs';
 import { dashboard } from './dashboard.mjs';
+import { productProjection, writePublicSnapshot, removePublicSnapshot } from './publication.mjs';
 const send = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 const decode = (value) => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), (character) => character.charCodeAt(0));
 async function verifyAccess(request, env) {
@@ -109,7 +110,23 @@ export default {
       await env.DB.prepare('INSERT INTO order_progress (order_id,production_status,delivery_status) VALUES (?,?,?) ON CONFLICT(order_id) DO UPDATE SET production_status=excluded.production_status, delivery_status=excluded.delivery_status, updated_at=CURRENT_TIMESTAMP').bind(order.id, input.production_status, input.delivery_status).run();
       return send({ ok: true });
     }
-    const productRoute = url.pathname.match(/^\/api\/products\/([0-9a-f-]{36})(?:\/(duplicate|archive|restore))?$/i);
+    const productRoute = url.pathname.match(/^\/api\/products\/([0-9a-f-]{36})(?:\/(duplicate|archive|restore|publish|unpublish))?$/i);
+    if (productRoute && request.method === 'POST' && productRoute[2] === 'publish') {
+      if (!env.ORDERS_DB) return send({ error: 'Catálogo de prueba no disponible.' }, 503);
+      let projection;
+      try { projection = await productProjection(env.DB, productRoute[1]); }
+      catch { return send({ error: 'El producto necesita portada y fotos válidas para sus variantes.' }, 400); }
+      if (!projection) return send({ error: 'Producto no disponible para publicar.' }, 404);
+      await writePublicSnapshot(env.ORDERS_DB, projection);
+      await env.DB.prepare("UPDATE products SET state='published', updated_at=CURRENT_TIMESTAMP WHERE id=? AND state IN ('draft','published')").bind(productRoute[1]).run();
+      return send({ ok: true });
+    }
+    if (productRoute && request.method === 'POST' && productRoute[2] === 'unpublish') {
+      if (!env.ORDERS_DB) return send({ error: 'Catálogo de prueba no disponible.' }, 503);
+      await removePublicSnapshot(env.ORDERS_DB, productRoute[1]);
+      await env.DB.prepare("UPDATE products SET state='draft', updated_at=CURRENT_TIMESTAMP WHERE id=? AND state='published'").bind(productRoute[1]).run();
+      return send({ ok: true });
+    }
     if (productRoute && request.method === 'PUT' && !productRoute[2]) {
       const input = await readProduct(request);
       if (!validProduct(input)) return send({ error: 'Revisá los datos del producto.' }, 400);

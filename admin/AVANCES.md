@@ -15,3 +15,7 @@ Pruebas automatizadas con servicios simulados y SQLite, incluida validación de 
 ## Pendiente
 
 Restauración de imágenes desde respaldo (R2 no activado), publicación y sincronización del catálogo y precios del checkout, baja de productos, configuración y validación de promociones, protección operativa adicional, copias completas de imágenes, gestión comercial completa, rentabilidad y pruebas responsive integrales. No habilitar cobros reales ni publicar en producción. Las diferencias por medio de pago requieren revisión legal y comercial antes de habilitarse.
+
+## Conexión de catálogo en construcción
+
+Se preparó y probó una proyección de productos y una lista de fotos públicas separadas de la base administrativa. La proyección excluye costos internos y exige una portada y fotos pertenecientes al producto para sus variantes. Hay rutas de lectura de catálogo e imágenes en código, pero todavía no están conectadas a la tienda ni desplegadas: faltan publicación desde el panel, importación de productos existentes, sincronización de precios, manejo de stock concurrente y la prueba completa del carrito. No utilizar esta base como catálogo publicado todavía.
