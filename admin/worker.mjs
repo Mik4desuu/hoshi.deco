@@ -109,7 +109,7 @@ export default {
       await env.DB.prepare('INSERT INTO order_progress (order_id,production_status,delivery_status) VALUES (?,?,?) ON CONFLICT(order_id) DO UPDATE SET production_status=excluded.production_status, delivery_status=excluded.delivery_status, updated_at=CURRENT_TIMESTAMP').bind(order.id, input.production_status, input.delivery_status).run();
       return send({ ok: true });
     }
-    const productRoute = url.pathname.match(/^\/api\/products\/([0-9a-f-]{36})(?:\/(duplicate|archive))?$/i);
+    const productRoute = url.pathname.match(/^\/api\/products\/([0-9a-f-]{36})(?:\/(duplicate|archive|restore))?$/i);
     if (productRoute && request.method === 'PUT' && !productRoute[2]) {
       const input = await readProduct(request);
       if (!validProduct(input)) return send({ error: 'Revisá los datos del producto.' }, 400);
@@ -119,6 +119,10 @@ export default {
     if (productRoute && request.method === 'POST' && productRoute[2] === 'archive') {
       const result = await env.DB.prepare("UPDATE products SET state='archived', updated_at=CURRENT_TIMESTAMP WHERE id=? AND state='draft'").bind(productRoute[1]).run();
       return result.meta.changes ? send({ ok: true }) : send({ error: 'No se encontró un borrador.' }, 404);
+    }
+    if (productRoute && request.method === 'POST' && productRoute[2] === 'restore') {
+      const result = await env.DB.prepare("UPDATE products SET state='draft', updated_at=CURRENT_TIMESTAMP WHERE id=? AND state='archived'").bind(productRoute[1]).run();
+      return result.meta.changes ? send({ ok: true }) : send({ error: 'No se encontró un producto archivado.' }, 404);
     }
     if (productRoute && request.method === 'POST' && productRoute[2] === 'duplicate') {
       const id = crypto.randomUUID();

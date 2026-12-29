@@ -34,6 +34,9 @@ test('private draft, photo ordering, cover and variant association', async () =>
   assert.equal(invalid.status, 400);
   const archived = await call(`/api/products/${id}/archive`, 'POST'); assert.equal(archived.status, 200);
   assert.equal((await call(`/api/products/${id}`, 'PUT', JSON.stringify(product))).status, 404);
+  assert.equal((await call(`/api/products/${id}/restore`, 'POST')).status, 200);
+  assert.equal((await call(`/api/products/${id}`, 'PUT', JSON.stringify(product))).status, 200);
+  assert.equal((await call(`/api/products/${id}/restore`, 'POST')).status, 404);
   const imported = await call('/api/import-calculation', 'POST', JSON.stringify({ name: 'Calculado', salePrice: 900, costs: { total: 300, profit: 600, margin: 66.67 } }));
   assert.equal(imported.status, 201);
   const listed = await (await call('/api/products')).json();

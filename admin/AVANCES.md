@@ -3,8 +3,8 @@
 ## Implementado
 
 - Acceso GitHub OAuth con comprobación del identificador de cuenta y correo verificado, estado de un uso, PKCE, sesión con vencimiento y cierre de sesión. Las llamadas a GitHub no siguen redirecciones.
-- Gestión privada de borradores, duplicación y archivado; vista previa básica, estructura de fotos y variantes, e importación individual desde una copia de Hoshi Gestión.
-- Consulta de pedidos de prueba y edición de estados básicos de producción y entrega.
+- Gestión privada de borradores, duplicación, archivado y restauración como borrador; vista previa básica, estructura de fotos y variantes, e importación individual desde una copia de Hoshi Gestión.
+- Consulta de los últimos 100 pedidos de prueba, búsqueda por producto o identificador, filtro de pago y edición de estados básicos de producción y entrega.
 - Resumen de pedidos de prueba con ventas aprobadas por día, semana y mes, filtros por fecha, gráfico diario, artículos más vendidos y productos con stock bajo. La ganancia permanece sin calcular cuando faltan costos y comisiones vinculados a las ventas.
 - Exportación privada JSON de productos, costos, referencias de fotos, variantes, pedidos y estados. No incluye los archivos de imágenes, sesiones ni credenciales; no implementa restauración y no garantiza una instantánea transaccional entre ambas bases.
 

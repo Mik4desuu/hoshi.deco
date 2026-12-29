@@ -73,8 +73,9 @@ async function loadProducts() {
     article.append(title, details);
     const actions = document.createElement('div');
     actions.className = 'product-actions';
-    [['edit', 'Editar'], ['duplicate', 'Duplicar'], ['archive', 'Archivar']].forEach(([action, label]) => {
-      if (product.state !== 'draft' && action !== 'duplicate') return;
+    [['edit', 'Editar'], ['duplicate', 'Duplicar'], ['archive', 'Archivar'], ['restore', 'Restaurar']].forEach(([action, label]) => {
+      if ((action === 'edit' || action === 'archive') && product.state !== 'draft') return;
+      if (action === 'restore' && product.state !== 'archived') return;
       const button = document.createElement('button');
       button.type = 'button'; button.textContent = label; button.dataset.action = action; button.dataset.id = product.id;
       actions.append(button);
@@ -120,7 +121,7 @@ products.addEventListener('click', async (event) => {
   const response = await fetch(`/api/products/${product.id}/${button.dataset.action}`, { method: 'POST' });
   if (!response.ok) { message.textContent = 'No se pudo completar la acción.'; return; }
   if (editingId === product.id && button.dataset.action === 'archive') resetForm();
-  message.textContent = button.dataset.action === 'duplicate' ? 'Borrador duplicado.' : 'Producto archivado.';
+  message.textContent = button.dataset.action === 'duplicate' ? 'Borrador duplicado.' : button.dataset.action === 'restore' ? 'Producto restaurado como borrador.' : 'Producto archivado.';
   await loadProducts();
 });
 document.querySelector('#photo-form').addEventListener('submit', async (event) => {
@@ -179,13 +180,21 @@ document.querySelector('#import-form').addEventListener('submit', async (event) 
 });
 
 const paymentLabels = { pending: 'Pendiente', approved: 'Aprobado', rejected: 'Rechazado' };
+let orderCache = [];
 async function loadOrders() {
   const container = document.querySelector('#orders'); const response = await fetch('/api/orders', { cache: 'no-store' });
   if (!response.ok) { container.textContent = 'La base de pedidos de prueba aún no está conectada.'; return; }
-  const { orders } = await response.json(); container.replaceChildren();
-  const sales = orders.filter((order) => order.status === 'approved').reduce((sum, order) => sum + order.amount_cents, 0);
-  document.querySelector('#sales-summary').textContent = `Ventas aprobadas en los últimos ${orders.length} pedidos: ${new Intl.NumberFormat('es-UY', { style: 'currency', currency: 'UYU' }).format(sales / 100)}. Ganancias: aún no disponibles.`;
-  if (!orders.length) container.textContent = 'No hay pedidos para mostrar.';
+  orderCache = (await response.json()).orders;
+  const sales = orderCache.filter((order) => order.status === 'approved').reduce((sum, order) => sum + order.amount_cents, 0);
+  document.querySelector('#sales-summary').textContent = `Ventas aprobadas en los últimos ${orderCache.length} pedidos: ${new Intl.NumberFormat('es-UY', { style: 'currency', currency: 'UYU' }).format(sales / 100)}. Ganancias: aún no disponibles.`;
+  renderOrders();
+}
+function renderOrders() {
+  const container = document.querySelector('#orders'); container.replaceChildren();
+  const query = document.querySelector('#order-search').value.trim().toLocaleLowerCase('es-UY');
+  const payment = document.querySelector('#order-payment').value;
+  const orders = orderCache.filter((order) => (!payment || order.status === payment) && `${order.id} ${order.items_json}`.toLocaleLowerCase('es-UY').includes(query));
+  if (!orders.length) container.textContent = orderCache.length ? 'No hay pedidos que coincidan con los filtros.' : 'No hay pedidos para mostrar.';
   orders.forEach((order) => {
     const article = document.createElement('article'); article.className = 'product';
     const title = document.createElement('strong'); title.textContent = `${order.created_at} · ${new Intl.NumberFormat('es-UY', { style: 'currency', currency: 'UYU' }).format(order.amount_cents / 100)}`;
@@ -197,10 +206,12 @@ async function loadOrders() {
     addSelect('Producción', 'production', order.production_status, [['not_started','Sin iniciar'],['in_progress','En producción'],['ready','Listo']]);
     addSelect('Entrega', 'delivery', order.delivery_status, [['pending','Pendiente'],['ready','Listo para entrega'],['delivered','Entregado']]);
     const button = document.createElement('button'); button.type = 'submit'; button.textContent = 'Guardar estados'; form.append(button);
-    form.addEventListener('submit', async (event) => { event.preventDefault(); const result = await fetch(`/api/orders/${order.id}/progress`, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ production_status: form.elements.production.value, delivery_status: form.elements.delivery.value }) }); document.querySelector('#orders-message').textContent = result.ok ? 'Estados guardados.' : 'No se pudieron guardar los estados.'; });
+    form.addEventListener('submit', async (event) => { event.preventDefault(); const result = await fetch(`/api/orders/${order.id}/progress`, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ production_status: form.elements.production.value, delivery_status: form.elements.delivery.value }) }); if (result.ok) { order.production_status = form.elements.production.value; order.delivery_status = form.elements.delivery.value; } document.querySelector('#orders-message').textContent = result.ok ? 'Estados guardados.' : 'No se pudieron guardar los estados.'; });
     article.append(title, payment, items, form); container.append(article);
   });
 }
+document.querySelector('#order-search').addEventListener('input', renderOrders);
+document.querySelector('#order-payment').addEventListener('change', renderOrders);
 loadOrders().catch(() => { document.querySelector('#orders').textContent = 'No se pudieron cargar los pedidos.'; });
 loadProducts().catch(() => { products.textContent = 'No se pudieron cargar los productos.'; });
 
