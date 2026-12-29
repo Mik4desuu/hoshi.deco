@@ -32,3 +32,23 @@ test('creating a product always creates a draft and ignores supplied state', asy
     assert.equal(response.status, 201); assert.equal((await response.json()).state, 'draft'); assert.ok(!statement.includes('published'));
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test('private export requires authentication and excludes sessions', async () => {
+  const originalFetch = globalThis.fetch; globalThis.fetch = jwksFetch;
+  try {
+    const queries = [];
+    const db = { prepare(sql) { queries.push(sql); return { all: async () => ({ results: [{ marker: sql }] }) }; } };
+    const env = { ...authEnv, DB: db, ORDERS_DB: db };
+    assert.equal((await worker.fetch(new Request('https://admin.example.com/api/export'), env)).status, 403);
+    assert.deepEqual(queries, []);
+    const request = new Request('https://admin.example.com/api/export', { headers: { 'Cf-Access-Jwt-Assertion': await tokenFor() } });
+    const response = await worker.fetch(request, env);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('Cache-Control'), /no-store/);
+    const data = await response.json();
+    assert.equal(data.format, 'hoshi-admin-export-v1');
+    assert.equal(data.photos_included, false);
+    assert.ok(Array.isArray(data.orders));
+    assert.ok(queries.every((sql) => !/sessions|oauth_states/i.test(sql)));
+  } finally { globalThis.fetch = originalFetch; }
+});

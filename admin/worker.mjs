@@ -59,6 +59,14 @@ export default {
       }
     } else if (!await verifyAccess(request, env)) return send({ error: 'Acceso denegado.' }, 403);
     if (!['GET', 'HEAD'].includes(request.method) && request.headers.get('Origin') !== env.ADMIN_ORIGIN) return send({ error: 'Origen no autorizado.' }, 403);
+    if (url.pathname === '/api/export' && request.method === 'GET') {
+      if (!env.ORDERS_DB) return send({ error: 'La base de pedidos no está vinculada; no se puede exportar una copia completa.' }, 503);
+      const tables = ['products', 'product_photos', 'product_variants', 'order_progress'];
+      const rows = await Promise.all(tables.map((table) => env.DB.prepare(`SELECT * FROM ${table}`).all()));
+      const orders = await env.ORDERS_DB.prepare('SELECT * FROM orders').all();
+      const backup = { format: 'hoshi-admin-export-v1', exported_at: new Date().toISOString(), photos_included: false, ...Object.fromEntries(tables.map((table, index) => [table, rows[index].results])), orders: orders.results };
+      return new Response(JSON.stringify(backup), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="hoshi-admin-datos.json"', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
+    }
     if (url.pathname === '/api/products' && request.method === 'GET') {
       const result = await env.DB.prepare('SELECT id,name,price_cents,discount_cents,category,description,dimensions,materials,care,state,stock,made_to_order,created_at,updated_at FROM products ORDER BY updated_at DESC').all();
       return send({ products: result.results });

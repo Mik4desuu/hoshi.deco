@@ -16,5 +16,6 @@
     <section class="card media-card" id="vista-previa"><h2>Vista previa del borrador</h2><p class="muted">Es una vista privada; no publica el producto.</p><article id="preview"></article></section>
     <section class="card media-card" id="gestion"><h2>Importar desde Hoshi Gestión</h2><p class="muted">Exportá una copia JSON desde Hoshi Gestión y elegí un producto para crear un borrador privado. No se publica automáticamente.</p><label>Archivo exportado<input type="file" id="gestion-file" accept="application/json,.json"></label><form id="import-form"><label>Producto calculado<select id="gestion-product" required></select></label><button type="submit">Crear borrador del cálculo</button></form><p id="import-message" role="status"></p></section>
     <section class="card media-card" id="pedidos"><h2>Pedidos</h2><p class="muted">El estado de pago se consulta en Mercado Pago; solo producción y entrega se editan acá.</p><div id="sales-summary"></div><div id="orders">Cargando…</div><p id="orders-message" role="status"></p></section>
+    <section class="card media-card" id="respaldo"><h2>Exportar datos</h2><p class="muted">Descargá productos, costos privados y pedidos en JSON. La copia no incluye archivos de imágenes. Guardala en un lugar privado.</p><a href="/api/export" download>Descargar datos privados</a></section>
   </main>
 </body></html>

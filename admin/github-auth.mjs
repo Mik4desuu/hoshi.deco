@@ -10,6 +10,8 @@ const githubHeaders = (token) => ({ Accept: 'application/vnd.github+json', Autho
 const ready = (env) => Boolean(env.DB && env.ADMIN_ORIGIN?.startsWith('https://') && env.ADMIN_EMAIL && /^\d+$/.test(env.GITHUB_USER_ID || '') && env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET);
 
 export async function githubAuth(request, env) {
+  let stage = 'configuration';
+  try {
   const url = new URL(request.url);
   if (url.origin !== env.ADMIN_ORIGIN || !ready(env)) return { response: text('Autenticación de prueba no configurada.', 503) };
   const now = Math.floor(Date.now() / 1000);
@@ -25,16 +27,21 @@ export async function githubAuth(request, env) {
   if (url.pathname === '/auth/callback' && request.method === 'GET') {
     const state = url.searchParams.get('state') || ''; const stored = getCookie(request, '__Host-hoshi_oauth');
     if (!/^[A-Za-z0-9_-]{43}$/.test(state) || state !== stored || !url.searchParams.get('code')) return { response: text('No se pudo validar el inicio de sesión.') };
+    stage = 'consume-state';
     const record = await env.DB.prepare('DELETE FROM oauth_states WHERE state_hash=? AND expires_at>=? RETURNING verifier').bind(await hash(state), now).first();
     if (!record) return { response: text('El inicio de sesión venció o ya fue utilizado.') };
-    const tokenResponse = await fetch('https://github.com/login/oauth/access_token', { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000), headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'User-Agent': 'Hoshi-Deco-Admin' }, body: JSON.stringify({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code: url.searchParams.get('code'), redirect_uri: `${env.ADMIN_ORIGIN}/auth/callback`, code_verifier: record.verifier }) });
+    stage = 'exchange-code';
+    const tokenResponse = await fetch('https://github.com/login/oauth/access_token', { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(10000), headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'User-Agent': 'Hoshi-Deco-Admin' }, body: JSON.stringify({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code: url.searchParams.get('code'), redirect_uri: `${env.ADMIN_ORIGIN}/auth/callback`, code_verifier: record.verifier }) });
     if (!tokenResponse.ok) return { response: text('GitHub no pudo completar el acceso.') };
     const token = (await tokenResponse.json()).access_token;
     if (!token) return { response: text('GitHub no pudo completar el acceso.') };
-    const [userResponse, emailResponse] = await Promise.all([fetch('https://api.github.com/user', { headers: githubHeaders(token), redirect: 'error', signal: AbortSignal.timeout(10000) }), fetch('https://api.github.com/user/emails?per_page=100', { headers: githubHeaders(token), redirect: 'error', signal: AbortSignal.timeout(10000) })]);
+    stage = 'verify-identity';
+    const [userResponse, emailResponse] = await Promise.all([fetch('https://api.github.com/user', { headers: githubHeaders(token), redirect: 'manual', signal: AbortSignal.timeout(10000) }), fetch('https://api.github.com/user/emails?per_page=100', { headers: githubHeaders(token), redirect: 'manual', signal: AbortSignal.timeout(10000) })]);
     if (!userResponse.ok || !emailResponse.ok) return { response: text('No se pudo verificar la cuenta.') };
     const user = await userResponse.json(); const emails = await emailResponse.json();
-    if (String(user.id) !== env.GITHUB_USER_ID || !Array.isArray(emails) || !emails.some((item) => item.verified === true && typeof item.email === 'string' && item.email.toLowerCase() === env.ADMIN_EMAIL.toLowerCase())) return { response: text('Esta cuenta no está autorizada.') };
+    if (String(user.id) !== env.GITHUB_USER_ID) return { response: text('La cuenta de GitHub no está autorizada.') };
+    if (!Array.isArray(emails) || !emails.some((item) => item.verified === true && typeof item.email === 'string' && item.email.toLowerCase() === env.ADMIN_EMAIL.toLowerCase())) return { response: text('No se encontró el correo autorizado como verificado en GitHub.') };
+    stage = 'create-session';
     const session = random();
     await env.DB.prepare('DELETE FROM admin_sessions WHERE expires_at < ?').bind(now).run();
     await env.DB.prepare('INSERT INTO admin_sessions (session_hash,expires_at) VALUES (?,?)').bind(await hash(session), now + 28800).run();
@@ -50,4 +57,8 @@ export async function githubAuth(request, env) {
     return { response: go('/', [cookie('__Host-hoshi_session', '', 0)]) };
   }
   return { authenticated: true };
+  } catch (error) {
+    console.error('GitHub authentication failed at', stage, 'error type:', error?.name || 'unknown');
+    return { response: text('No se pudo verificar el acceso.', 503) };
+  }
 }
