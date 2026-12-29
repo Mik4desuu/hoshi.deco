@@ -10,8 +10,8 @@
 
 ## Probado
 
-Pruebas automatizadas con servicios simulados y SQLite, incluida validación de identidad, denegación de acceso sin autenticación y cálculo del resumen con pedidos de distintos estados y fechas. La prueba real llegó a GitHub y demostró que el panel rechaza una cuenta distinta de la autorizada. Falta completar un acceso real con la cuenta autorizada y probar la exportación desde el navegador autenticado.
+Pruebas automatizadas con servicios simulados y SQLite, incluida validación de identidad, denegación de acceso sin autenticación y cálculo del resumen con pedidos de distintos estados y fechas. En Safari se verificó el acceso real con Mik4desuu, la carga de dos fotografías a KV, dos variantes con fotos independientes y su persistencia tras recargar. El borrador de prueba quedó archivado. La exportación desde el navegador autenticado aún no se ha probado.
 
 ## Pendiente
 
-Verificación real autenticada de la carga y restauración de imágenes (R2 no activado), publicación y sincronización del catálogo y precios del checkout, baja de productos, configuración y validación de promociones, protección operativa adicional, copias completas de imágenes y restauración, gestión comercial completa, rentabilidad y pruebas responsive integrales. No habilitar cobros reales ni publicar en producción. Las diferencias por medio de pago requieren revisión legal y comercial antes de habilitarse.
+Restauración de imágenes desde respaldo (R2 no activado), publicación y sincronización del catálogo y precios del checkout, baja de productos, configuración y validación de promociones, protección operativa adicional, copias completas de imágenes, gestión comercial completa, rentabilidad y pruebas responsive integrales. No habilitar cobros reales ni publicar en producción. Las diferencias por medio de pago requieren revisión legal y comercial antes de habilitarse.

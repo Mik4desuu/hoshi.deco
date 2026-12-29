@@ -128,22 +128,27 @@ async function optimizePhoto(file) {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) throw new Error('Usá imágenes JPG, PNG o WebP.');
   const bitmap = await createImageBitmap(file);
   try {
-    const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('No se pudo preparar la fotografía.');
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.82));
-    if (!blob || blob.size > 4000000) throw new Error('La foto optimizada supera el límite de 4 MB.');
-    return blob;
+    let scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('No se pudo preparar la fotografía.');
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      let blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.82));
+      if (blob?.type !== 'image/webp' && file.type === 'image/jpeg') blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+      if (blob && blob.size <= 4000000) return blob;
+      scale *= 0.75;
+    }
+    throw new Error('No se pudo reducir la foto a menos de 4 MB.');
   } finally { bitmap.close(); }
 }
 document.querySelector('#photo-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   if (!editingId) return;
   const productId = editingId;
-  const button = event.currentTarget.querySelector('button[type="submit"]'); button.disabled = true;
+  const uploadForm = event.currentTarget;
+  const button = uploadForm.querySelector('button[type="submit"]'); button.disabled = true;
   try {
     for (const file of document.querySelector('#photo-files').files) {
       mediaMessage.textContent = `Optimizando y subiendo ${file.name}…`;
@@ -151,7 +156,7 @@ document.querySelector('#photo-form').addEventListener('submit', async (event) =
       const response = await fetch(`/api/products/${productId}/photos`, { method: 'POST', headers: { 'Content-Type': image.type }, body: image });
       if (!response.ok) { const error = await response.json(); throw new Error(error.error || 'No se pudo subir la foto.'); }
     }
-    event.currentTarget.reset(); mediaMessage.textContent = 'Fotos guardadas.';
+    uploadForm.reset(); mediaMessage.textContent = 'Fotos guardadas.';
   } catch (error) { mediaMessage.textContent = error.message || 'No se pudo procesar la fotografía.'; }
   finally { button.disabled = false; if (editingId === productId) await loadMedia(); }
 });
@@ -166,10 +171,11 @@ document.querySelector('#photo-list').addEventListener('click', async (event) =>
 });
 document.querySelector('#variant-form').addEventListener('submit', async (event) => {
   event.preventDefault(); if (!editingId) return;
-  const data = new FormData(event.currentTarget);
+  const variantForm = event.currentTarget;
+  const data = new FormData(variantForm);
   const response = await fetch(editingVariantId ? `/api/variants/${editingVariantId}` : `/api/products/${editingId}/variants`, { method: editingVariantId ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: data.get('variant-name'), color: data.get('variant-color'), photo_id: data.get('photo-id'), stock: data.get('variant-stock') === '' ? null : Number(data.get('variant-stock')) }) });
   if (!response.ok) { const error = await response.json(); mediaMessage.textContent = error.error || 'No se pudo guardar la variante.'; return; }
-  event.currentTarget.reset(); editingVariantId = null; document.querySelector('#cancel-variant').hidden = true; mediaMessage.textContent = 'Variante guardada.'; await loadMedia();
+  variantForm.reset(); editingVariantId = null; document.querySelector('#cancel-variant').hidden = true; mediaMessage.textContent = 'Variante guardada.'; await loadMedia();
 });
 document.querySelector('#variant-list').addEventListener('click', (event) => {
   const button = event.target.closest('button[data-variant]'); if (!button) return;

@@ -6,4 +6,4 @@ Workers KV está incluido en el plan Workers Free, con 1 GB por cuenta, 100.000 
 
 R2 requiere suscripción y puede generar cargos al superar su franquicia; no fue activado. D1 permite BLOB de hasta 2 MB por fila, pero consumiría la cuota de base de datos y no es el almacenamiento elegido para imágenes. Ver https://developers.cloudflare.com/r2/get-started/ y https://developers.cloudflare.com/d1/platform/limits/.
 
-La descarga JSON actual no incluye los archivos de fotos. Antes de almacenar material importante hay que comprobar la carga de extremo a extremo con la cuenta autorizada y definir copia de seguridad y restauración para los objetos KV. La tienda no publica ni sirve estas fotografías todavía.
+La descarga JSON actual no incluye los archivos de fotos. La carga de extremo a extremo con la cuenta autorizada fue comprobada en Safari; todavía hay que definir copia de seguridad y restauración para los objetos KV. La tienda no publica ni sirve estas fotografías todavía.
